@@ -122,13 +122,31 @@ document.addEventListener('DOMContentLoaded', () => {
   // A vinculação não é um status separado: precisa ser conferida explicitamente.
   // A alocação física no contêiner (Tarefa 9) também é requisito: vincular sem
   // movimentar não torna a carga pronta.
-  function requisitosProntaConcluidos(carga) {
+  //
+  // Performance: o cache de tarefas de guindaste é lido/reparseado UMA vez e suas
+  // cargas viram um Set. Antes, cada carga fazia `JSON.parse(localStorage.getItem(...))`
+  // + `.some(...)`, executado por linha na renderização da tabela (a cada tecla nos filtros).
+  function cargasComTarefaGuindaste() {
+    const ids = new Set();
+    try {
+      const tarefas = JSON.parse(localStorage.getItem('nexus_guindaste_tarefas') || '[]');
+      if (Array.isArray(tarefas)) {
+        tarefas.forEach((t) => {
+          if (t && t.cargaId !== undefined && t.cargaId !== null) ids.add(String(t.cargaId));
+        });
+      }
+    } catch (e) { /* cache indisponível: nenhuma tarefa é considerada */ }
+    return ids;
+  }
+
+  function requisitosProntaConcluidos(carga, cargasComTarefa) {
+    const comTarefa = cargasComTarefa instanceof Set ? cargasComTarefa : cargasComTarefaGuindaste();
     return carga.status === 'ARMAZENAGEM' &&
       Boolean(carga.container || carga.container_id) &&
       cargaAlocadaNoContainer(carga) &&
       Boolean(carga.navio || carga.navio_id || carga.navioId) &&
       !carga.movimentacaoPendente &&
-      !JSON.parse(localStorage.getItem('nexus_guindaste_tarefas') || '[]').some(t => t.cargaId === carga.id) &&
+      !comTarefa.has(String(carga.id)) &&
       !['RECUSADA', 'PENDENTE'].includes(carga.resultadoInspecao || carga.resultado_inspecao);
   }
 
@@ -983,8 +1001,12 @@ document.addEventListener('DOMContentLoaded', () => {
     return mapa;
   }
 
-  function sincronizarNaviosHerdados() {
-    const mapaConts = contemineresPorIdentificacao();
+  /**
+   * @param {Map<string, object>} [mapaContsRecebido] índice já montado pelo chamador
+   * (evita reconstruir o mesmo mapa duas vezes por render).
+   */
+  function sincronizarNaviosHerdados(mapaContsRecebido) {
+    const mapaConts = mapaContsRecebido instanceof Map ? mapaContsRecebido : contemineresPorIdentificacao();
     if (mapaConts.size === 0) return false;
     const naviosLocais = JSON.parse(localStorage.getItem('nexus_navios_list') || '[]');
     let alterado = false;
@@ -1209,9 +1231,29 @@ document.addEventListener('DOMContentLoaded', () => {
     return confirmarChegadasVencidas();
   }
 
-  function etaCargaTexto(carga, naviosLocais) {
+  /**
+   * Índice nome do navio (minúsculo, trim) → navio. O primeiro registro com o nome
+   * vence, exatamente como o `.find()` que era executado por carga.
+   */
+  function indexarNaviosPorNome(navios) {
+    const indice = new Map();
+    (Array.isArray(navios) ? navios : []).forEach((n) => {
+      if (!n) return;
+      const chave = String(n.nome || '').trim().toLowerCase();
+      if (chave && !indice.has(chave)) indice.set(chave, n);
+    });
+    return indice;
+  }
+
+  /**
+   * @param {Map<string, object>} [naviosPorNome] índice opcional (`indexarNaviosPorNome`);
+   * quando ausente, mantém a busca linear em `naviosLocais`.
+   */
+  function etaCargaTexto(carga, naviosLocais, naviosPorNome) {
     if (!carga || !carga.navio) return null;
-    const navio = (naviosLocais || []).find(n => String(n.nome || '').toLowerCase() === String(carga.navio).toLowerCase());
+    const navio = naviosPorNome instanceof Map
+      ? naviosPorNome.get(String(carga.navio).trim().toLowerCase())
+      : (naviosLocais || []).find(n => String(n.nome || '').toLowerCase() === String(carga.navio).toLowerCase());
     if (!navio) return null;
     if (navio.localizacao === 'NO_PORTO_DE_DESTINO') return 'Entregue no destino';
     if (navio.localizacao === 'DENTRO_DO_PORTO') {
@@ -1304,9 +1346,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const naviosAtuais = lerListaLocalCargas('nexus_navios_list');
       if (cargasTableBody) {
         const spans = cargasTableBody.querySelectorAll('[data-eta-carga-navio]');
+        // Índice por nome montado uma vez por tique: antes cada ETA exibido era um
+        // `.find()` linear na lista de navios (O(linhas × navios) por segundo).
+        const naviosPorNome = indexarNaviosPorNome(naviosAtuais);
         spans.forEach(sp => {
           const nomeNav = sp.getAttribute('data-eta-carga-navio') || '';
-          const txt = etaCargaTexto({ navio: nomeNav }, naviosAtuais);
+          const txt = etaCargaTexto({ navio: nomeNav }, naviosAtuais, naviosPorNome);
           if (txt && sp.textContent !== txt) sp.textContent = txt;
         });
       }
@@ -1325,10 +1370,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // não a relê do localStorage nem dispara operações de rede.
 
     // Herança pós-vinculação: contêiner que ganhou navio atualiza as cargas
-    sincronizarNaviosHerdados();
     // Performance optimization: Pre-index container map once for O(1) lookups during table rendering
     const mapaConts = contemineresPorIdentificacao();
+    // Herança usa o MESMO índice: antes o mapa de contêineres era montado duas vezes por render.
+    sincronizarNaviosHerdados(mapaConts);
+    // Índice das cargas com tarefa de guindaste pendente (lido uma vez por render)
+    const cargasComTarefa = cargasComTarefaGuindaste();
     const naviosLocais = JSON.parse(localStorage.getItem('nexus_navios_list') || '[]');
+    // Índice nome → navio para o ETA de cada linha (uma montagem por render).
+    const naviosPorNomeCargas = indexarNaviosPorNome(naviosLocais);
 
     const filterNavioVal = (document.getElementById('filterNavio')?.value || '').trim().toLowerCase();
     const filterContVal = (document.getElementById('filterContainer')?.value || '').trim().toLowerCase();
@@ -1446,7 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (c.status === 'ARMAZENAGEM') {
-        if (isArrumador && (!exigeEtapasPronta || requisitosProntaConcluidos(c))) {
+        if (isArrumador && (!exigeEtapasPronta || requisitosProntaConcluidos(c, cargasComTarefa))) {
           actionButtonsHtml += `<button type="button" title="Marcar carga como pronta para entrega" aria-label="Marcar como pronta" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'PRONTA')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-certificate text-[18px]" data-icon="verified" aria-hidden="true"></span><span class="hidden sm:inline">Pronta</span></button>`;
         }
         if (isSupervisor) {
@@ -1473,7 +1523,7 @@ document.addEventListener('DOMContentLoaded', () => {
         actionButtonsHtml = `<span class="text-slate-600 font-mono italic text-[11px]">Leitura (${esc(session.cargo_nome || userCargo)})</span>`;
       }
 
-      const etaLinha = etaCargaTexto(c, naviosLocais);
+      const etaLinha = etaCargaTexto(c, naviosLocais, naviosPorNomeCargas);
       const containerLegivel = resolverCodigoContainerLegivel(c.container || c.container_id || '', mapaConts);
       const setorLegivel = formatarSetorPatioLegivel(c.portoDescarga, mapaConts);
       const destinoFinalLegivel = String(c.destino || '').trim() || 'Destino não informado';
