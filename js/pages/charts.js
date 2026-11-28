@@ -1676,6 +1676,14 @@
     }
 
     if (spec.tipo === 'bar' || spec.tipo === 'line') {
+      // Rótulos de categoria longos (nomes de navio, cargos) eram desenhados na
+      // diagonal e se sobrepunham no eixo. Agora são encurtados com reticências;
+      // o valor completo continua no tooltip. `autoSkip` evita colisões quando
+      // ainda assim não houver espaço (skill data-visualization-system).
+      const rotuloCurto = (valor) => {
+        const texto = String(valor === undefined || valor === null ? '' : valor);
+        return texto.length > 16 ? `${texto.slice(0, 15).trimEnd()}…` : texto;
+      };
       const eixoValor = {
         beginAtZero: true,
         grid: { color: corGrade, drawBorder: false },
@@ -1689,7 +1697,18 @@
       };
       const eixoCategoria = {
         grid: { display: false, drawBorder: false },
-        ticks: { color: corTexto, font: { size: 10 }, autoSkip: false, maxRotation: spec.horizontal ? 0 : 45, minRotation: 0 }
+        ticks: {
+          color: corTexto,
+          font: { size: 10 },
+          autoSkip: true,
+          autoSkipPadding: 12,
+          maxRotation: spec.horizontal ? 0 : 30,
+          minRotation: 0,
+          callback: function (valor) {
+            const rotulo = typeof this.getLabelForValue === 'function' ? this.getLabelForValue(valor) : valor;
+            return rotuloCurto(rotulo);
+          }
+        }
       };
       config.options.scales = spec.horizontal
         ? { x: eixoValor, y: eixoCategoria }

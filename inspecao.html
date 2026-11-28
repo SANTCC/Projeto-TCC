@@ -140,6 +140,22 @@
           </div>
         </div>
 
+        <!-- Estado vazio (skill empty-state-system): antes o rodapé da página era
+             apenas espaço em branco até o operador carregar um checklist. -->
+        <div id="checklistEmptyState" class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
+          <div class="nexus-empty-state" role="status">
+            <span class="nexus-empty-icon" aria-hidden="true">
+              <span class="material-symbols-outlined fa-solid fa-clipboard-check text-[24px]" data-icon="fact_check"></span>
+            </span>
+            <strong class="font-display text-sm">Nenhum checklist carregado</strong>
+            <p class="text-xs max-w-md leading-relaxed">Escaneie o QR Code da etiqueta ou selecione uma carga acima e clique em “Carregar Checklist” para iniciar a inspeção técnica e registrar a conformidade.</p>
+            <button type="button" id="emptyScanChecklistBtn" onclick="document.getElementById('scanChecklistBtn').click()" class="mt-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined fa-solid fa-camera text-[16px]" data-icon="photo_camera" aria-hidden="true"></span>
+              <span>Escanear etiqueta da carga</span>
+            </button>
+          </div>
+        </div>
+
       </div>
     </main>
   </div>

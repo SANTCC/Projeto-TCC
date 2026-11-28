@@ -12,6 +12,28 @@
   // portanto jamais devem ser interpolados crus em innerHTML.
   const esc = window.nexusEsc || (window.NexusSecurity && window.NexusSecurity.escapeHtml);
 
+  /**
+   * Mantém o Tab dentro de um diálogo aberto (skill accessible-modal-dialog /
+   * focus-trap-implementation). Usado pelos diálogos globais de confirmação,
+   * prompt e feedback, que são <div role="dialog"> e não o <dialog> nativo.
+   */
+  function nexusAprisionarTab(modal, evento) {
+    if (!modal || evento.key !== 'Tab' || modal.classList.contains('hidden')) return;
+    const focaveis = Array.prototype.slice
+      .call(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((el) => !el.classList.contains('hidden') && el.getAttribute('aria-hidden') !== 'true');
+    if (!focaveis.length) return;
+    const primeiro = focaveis[0];
+    const ultimo = focaveis[focaveis.length - 1];
+    if (evento.shiftKey && document.activeElement === primeiro) {
+      evento.preventDefault();
+      ultimo.focus();
+    } else if (!evento.shiftKey && document.activeElement === ultimo) {
+      evento.preventDefault();
+      primeiro.focus();
+    }
+  }
+
   /* ------------------------------------------------------------------
    * Menu oculto: "Auditoria de Login" (seguranca.html)
    * ------------------------------------------------------------------
@@ -107,8 +129,10 @@
       navItemsHtml = menuItems.filter(item => item.visible()).map(item => {
         const isActive = activePage === item.id;
         const faCls = faDe(item.icon);
+        // aria-current="page" dá aos leitores de tela a mesma informação que o
+        // fundo destacado dá visualmente (skill site-navigation-system).
         return `
-        <a href="${esc(item.href)}" title="${esc(item.label)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${isActive ? 'bg-nexus-500 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'} text-sm font-medium transition-colors">
+        <a href="${esc(item.href)}" title="${esc(item.label)}"${isActive ? ' aria-current="page"' : ''} class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${isActive ? 'bg-nexus-500 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'} text-sm font-medium transition-colors">
           <span class="material-symbols-outlined fa-solid ${esc(faCls)} text-[20px] shrink-0" data-icon="${esc(item.icon)}" aria-hidden="true" translate="no"></span>
           <span class="sidebar-nav-label whitespace-nowrap">${esc(item.label)}</span>
         </a>
@@ -124,10 +148,10 @@
       topbarElem.className = 'w-full h-16 px-4 sm:px-6 flex items-center justify-between border-b border-nexus-border dark:border-nexus-dark-border bg-white dark:bg-slate-900 fixed top-0 left-0 right-0 z-40 md:z-50 shadow-sm';
       topbarElem.innerHTML = `
         <div id="headerBrand" class="flex items-center gap-3">
-          <button id="mobileMenuToggle" type="button" aria-label="Abrir menu de navegação" class="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button id="mobileMenuToggle" type="button" aria-label="Abrir menu de navegação" aria-controls="appSidebar" class="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
             <span class="material-symbols-outlined fa-solid fa-bars text-[24px]" data-icon="menu" aria-hidden="true"></span>
           </button>
-          <button id="desktopSidebarToggle" type="button" aria-label="Recolher ou expandir menu lateral" aria-expanded="true" title="Recolher ou expandir menu lateral" class="hidden md:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <button id="desktopSidebarToggle" type="button" aria-label="Recolher ou expandir menu lateral" aria-controls="appSidebar" aria-expanded="true" title="Recolher ou expandir menu lateral" class="hidden md:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             <span class="material-symbols-outlined fa-solid fa-bars text-[20px]" data-icon="menu" aria-hidden="true"></span>
           </button>
           <picture class="w-9 h-9 shrink-0"><source srcset="design/logo_porto.webp" type="image/webp" /><img src="design/logo_porto.png" alt="NexusPort Logo" width="36" height="36" class="w-9 h-9 object-contain rounded-lg" /></picture>
@@ -147,9 +171,9 @@
               ${esc(initials)}
             </div>
             <div class="hidden sm:flex flex-col min-w-0">
-              <span id="headerUserName" class="text-xs font-bold text-nexus-900 dark:text-white truncate">${esc(userName)}</span>
+              <span id="headerUserName" class="text-xs font-bold text-nexus-900 dark:text-white truncate" title="${esc(userName)}">${esc(userName)}</span>
               <div class="flex items-center gap-1.5">
-                <span id="headerUserRole" class="text-[10px] text-slate-600 dark:text-slate-400 truncate">${esc(userRoleName)}</span>
+                <span id="headerUserRole" class="text-[10px] text-slate-600 dark:text-slate-400 truncate" title="${esc(userRoleName)}">${esc(userRoleName)}</span>
               </div>
             </div>
           </div>
@@ -172,6 +196,7 @@
       mobileOverlay = document.createElement('div');
       mobileOverlay.id = 'sidebarMobileOverlay';
       mobileOverlay.className = 'fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-40 hidden transition-opacity duration-300';
+      mobileOverlay.setAttribute('aria-hidden', 'true');
       document.body.appendChild(mobileOverlay);
     }
 
@@ -179,6 +204,7 @@
     const sidebarElem = document.getElementById('appSidebar') || document.querySelector('aside');
     if (sidebarElem) {
       sidebarElem.className = 'w-80 bg-nexus-900 text-white flex-col justify-between fixed md:static inset-y-0 left-0 z-50 transform -translate-x-full transition-transform duration-300 ease-in-out flex border-r border-slate-800 shrink-0 shadow-2xl';
+      sidebarElem.setAttribute('aria-label', 'Menu de navegação do terminal');
       sidebarElem.innerHTML = `
         <div id="sidebarScrollArea" class="p-4 flex flex-col gap-6 overflow-y-auto overflow-x-hidden h-full justify-between">
           <div class="flex flex-col gap-6">
@@ -202,7 +228,7 @@
                 </div>
                 <div class="flex flex-col min-w-0">
                   <span class="font-display font-bold text-xs text-white truncate">${esc(userName)}</span>
-                  <span class="text-[11px] text-slate-400 truncate">${esc(userRoleName)}</span>
+                  <span class="text-[11px] text-slate-400 truncate" title="${esc(userRoleName)}">${esc(userRoleName)}</span>
                 </div>
               </div>
               <div class="mt-1 px-2 py-1 rounded bg-indigo-950/80 border border-indigo-800 text-indigo-300 font-mono text-[10px] font-bold text-center">
@@ -213,7 +239,7 @@
             <!-- Navigation Links -->
             <div class="flex flex-col gap-1">
               <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400 font-bold px-3">Menu Operacional</span>
-              <nav class="flex flex-col gap-1 mt-1">
+              <nav class="flex flex-col gap-1 mt-1" aria-label="Navegação principal">
                 ${navItemsHtml}
               </nav>
             </div>
@@ -249,39 +275,97 @@
         </div>
       `;
 
-      // Handlers de Abertura/Fechamento da Gaveta (Unificado para Celular e Notebook)
+      // Navegação lateral em dois modos (skills dashboard-layout-system e
+      // sidebar-navigation-system):
+      //
+      //   desktop (>= 768px) → coluna do próprio layout (sticky). Nasce aberta,
+      //     é recolhida pelo botão da topbar e o conteúdo acompanha (nunca fica
+      //     embaixo dela). Sem fundo escurecido.
+      //   celular (< 768px)  → gaveta sobreposta com fundo escurecido, aberta só
+      //     pelo botão hambúrguer ("Abrir menu"), fechada por X, fundo, Esc ou
+      //     ao navegar.
       const mobileToggleBtn = document.getElementById('mobileMenuToggle');
       const desktopToggleBtn = document.getElementById('desktopSidebarToggle');
+      const consultaDesktop = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(min-width: 768px)')
+        : null;
+      const ehDesktop = () => (consultaDesktop
+        ? consultaDesktop.matches
+        : (window.innerWidth || document.documentElement.clientWidth || 0) >= 768);
+      let focoAntesDaGaveta = null;
+
+      function gavetaEstaAberta() {
+        return !sidebarElem.classList.contains('-translate-x-full');
+      }
 
       function atualizarAriaSidebar(aberta) {
         if (desktopToggleBtn) desktopToggleBtn.setAttribute('aria-expanded', String(Boolean(aberta)));
         if (mobileToggleBtn) mobileToggleBtn.setAttribute('aria-expanded', String(Boolean(aberta)));
+        if (mobileToggleBtn) mobileToggleBtn.setAttribute('aria-expanded', String(Boolean(aberta)));
         document.documentElement.classList.toggle('nexus-sidebar-open', Boolean(aberta));
       }
 
-      function abrirSidebarMobile() {
+      // Com a gaveta aberta no celular, o resto da página sai da árvore de foco
+      // e da navegação por leitor de tela (skill sidebar-navigation-system).
+      function definirFundoInerte(ativo) {
+        const alvos = [document.querySelector('main'), document.getElementById('appTopbar'), document.getElementById('nexusPanicFooter')];
+        alvos.forEach((el) => {
+          if (!el) return;
+          if (ativo) el.setAttribute('inert', '');
+          else el.removeAttribute('inert');
+        });
+      }
+
+      function abrirSidebar() {
         sidebarElem.classList.remove('-translate-x-full', 'nexus-sidebar-collapsed');
-        mobileOverlay.classList.remove('hidden');
+        sidebarElem.removeAttribute('inert');
+        if (!ehDesktop()) {
+          // Em navegador real o clique já focou o botão; em automação (jsdom) o
+          // clique programático não move o foco, então o próprio gatilho serve
+          // de origem para a devolução do foco.
+          const ativo = document.activeElement;
+          focoAntesDaGaveta = (ativo && ativo !== document.body && ativo.isConnected)
+            ? ativo
+            : (mobileToggleBtn || sidebarElem);
+          mobileOverlay.classList.remove('hidden');
+          mobileOverlay.setAttribute('aria-hidden', 'false');
+          definirFundoInerte(true);
+          const primeiroLink = sidebarElem.querySelector('.sidebar-nav-item');
+          if (primeiroLink && typeof primeiroLink.focus === 'function') primeiroLink.focus();
+        }
         atualizarAriaSidebar(true);
       }
 
-      function fecharSidebarMobile() {
-        sidebarElem.classList.add('-translate-x-full');
-        sidebarElem.classList.remove('nexus-sidebar-collapsed');
+      function fecharSidebar({ devolverFoco = true } = {}) {
+        // `-translate-x-full` fecha a gaveta móvel; `nexus-sidebar-collapsed`
+        // recolhe a coluna do desktop. Aplicar as duas mantém um único caminho
+        // de fechamento nos dois modos (o CSS só respeita uma por breakpoint).
+        sidebarElem.classList.add('-translate-x-full', 'nexus-sidebar-collapsed');
         mobileOverlay.classList.add('hidden');
+        mobileOverlay.setAttribute('aria-hidden', 'true');
+        definirFundoInerte(false);
+        // Fora da tela, os links não podem receber Tab nem leitores de tela.
+        if (!ehDesktop()) sidebarElem.setAttribute('inert', '');
+        else sidebarElem.removeAttribute('inert');
         atualizarAriaSidebar(false);
+        if (devolverFoco && !ehDesktop() && focoAntesDaGaveta && focoAntesDaGaveta.isConnected) {
+          focoAntesDaGaveta.focus();
+          focoAntesDaGaveta = null;
+        }
       }
 
       function alternarSidebarDrawer() {
-        const estaFechada = sidebarElem.classList.contains('-translate-x-full');
-        if (estaFechada) abrirSidebarMobile();
-        else fecharSidebarMobile();
+        if (gavetaEstaAberta()) fecharSidebar();
+        else abrirSidebar();
       }
 
-      atualizarAriaSidebar(false);
+      // Estado inicial: no desktop a navegação faz parte do layout; no celular
+      // começa fora da tela (gaveta) e o botão hambúrguer apenas abre.
+      if (ehDesktop()) abrirSidebar();
+      else fecharSidebar({ devolverFoco: false });
 
       if (mobileToggleBtn) {
-        mobileToggleBtn.addEventListener('click', alternarSidebarDrawer);
+        mobileToggleBtn.addEventListener('click', abrirSidebar);
       }
 
       if (desktopToggleBtn) {
@@ -290,18 +374,27 @@
 
       const closeMobileBtn = document.getElementById('closeMobileSidebarBtn');
       if (closeMobileBtn) {
-        closeMobileBtn.addEventListener('click', fecharSidebarMobile);
+        closeMobileBtn.addEventListener('click', () => fecharSidebar());
       }
 
       if (mobileOverlay) {
-        mobileOverlay.addEventListener('click', fecharSidebarMobile);
+        mobileOverlay.addEventListener('click', () => fecharSidebar());
       }
 
       window.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape' && !sidebarElem.classList.contains('-translate-x-full')) {
-          fecharSidebarMobile();
+        if (ev.key === 'Escape' && gavetaEstaAberta() && !ehDesktop()) {
+          fecharSidebar();
         }
       });
+
+      // Ao cruzar o breakpoint, o estado é normalizado: desktop abre a coluna,
+      // celular deixa a gaveta pronta para ser aberta.
+      if (consultaDesktop && typeof consultaDesktop.addEventListener === 'function') {
+        consultaDesktop.addEventListener('change', (evento) => {
+          if (evento.matches) abrirSidebar();
+          else fecharSidebar({ devolverFoco: false });
+        });
+      }
 
       function vlibrasEstaCapturandoTexto(alvo) {
         if (document.body && document.body.classList.contains('vpw-selectText')) return true;
@@ -312,7 +405,7 @@
 
       function aoClicarLinkSidebar(ev) {
         if (ev && (ev.defaultPrevented || vlibrasEstaCapturandoTexto(ev.currentTarget))) return;
-        fecharSidebarMobile();
+        if (!ehDesktop()) fecharSidebar({ devolverFoco: false });
       }
 
       const navLinks = sidebarElem.querySelectorAll('.sidebar-nav-item');
@@ -364,11 +457,23 @@
       if (themeIcon) themeIcon.textContent = 'dark_mode';
     }
 
+    // O rótulo descreve a PRÓXIMA ação e `aria-pressed` informa o estado atual:
+    // quem usa leitor de tela não depende do ícone de sol/lua.
+    const descreverTema = () => {
+      if (!themeBtn) return;
+      const escuro = document.documentElement.classList.contains('dark');
+      themeBtn.setAttribute('aria-pressed', String(escuro));
+      themeBtn.setAttribute('aria-label', escuro ? 'Ativar tema claro' : 'Ativar tema escuro');
+      themeBtn.setAttribute('title', escuro ? 'Ativar tema claro' : 'Ativar tema escuro');
+    };
+    descreverTema();
+
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
         const isDark = document.documentElement.classList.toggle('dark');
         localStorage.setItem('nexus_theme', isDark ? 'dark' : 'light');
         if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        descreverTema();
       });
     }
 
@@ -385,17 +490,66 @@
       });
     }
 
+    // ------------------------------------------------------------------
+    // ESTRUTURA ACESSÍVEL DO SHELL (skills site-navigation-system e
+    // responsive-data-tables)
+    // ------------------------------------------------------------------
+    // 1. Link "Pular para o conteúdo": primeiro elemento focável da página,
+    //    invisível até receber foco. Sem ele, teclado e leitor de tela
+    //    atravessam todo o menu lateral antes de chegar ao conteúdo.
+    // 2. <main> vira destino do link (id + tabindex=-1) sem alterar o HTML de
+    //    cada página.
+    function garantirLinkPularParaConteudo() {
+      const main = document.querySelector('main');
+      if (!main || document.getElementById('nexusSkipLink')) return;
+      if (!main.id) main.id = 'conteudoPrincipal';
+      if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+      const link = document.createElement('a');
+      link.id = 'nexusSkipLink';
+      link.className = 'nexus-skip-link';
+      link.href = '#' + main.id;
+      link.textContent = 'Pular para o conteúdo principal';
+      link.addEventListener('click', () => {
+        if (typeof main.focus === 'function') main.focus({ preventScroll: true });
+      });
+      document.body.insertBefore(link, document.body.firstChild);
+    }
+    garantirLinkPularParaConteudo();
+
+    // Toda tabela de dados recebe cabeçalhos com `scope="col"` (relação
+    // coluna↔célula para leitores de tela) e o quadro de rolagem horizontal
+    // vira uma região focável — é assim que quem usa teclado consegue rolar a
+    // tabela sem mouse (skill responsive-data-tables).
+    function aplicarSemanticaTabelas() {
+      document.querySelectorAll('main table').forEach((tabela) => {
+        if (!tabela.querySelector('thead')) return;
+        tabela.querySelectorAll('thead th').forEach((th) => {
+          if (!th.hasAttribute('scope')) th.setAttribute('scope', 'col');
+        });
+        const quadro = tabela.closest('.overflow-x-auto');
+        if (!quadro) return;
+        if (!quadro.hasAttribute('tabindex')) quadro.setAttribute('tabindex', '0');
+        if (!quadro.hasAttribute('role')) quadro.setAttribute('role', 'region');
+        if (!quadro.getAttribute('aria-label')) {
+          quadro.setAttribute('aria-label', 'Tabela com rolagem horizontal');
+        }
+      });
+    }
+    aplicarSemanticaTabelas();
+
     // Backlog 3 (8.2): sinal de rolagem horizontal nas tabelas grandes em telas móveis
     function aplicarHintDeRolagemTabelas() {
       document.querySelectorAll('.overflow-x-auto').forEach(box => {
         if (box.dataset.scrollHintApplied === '1') return;
         box.dataset.scrollHintApplied = '1';
-        box.classList.add('relative');
         const needsScroll = () => box.scrollWidth > box.clientWidth + 8;
         const hint = document.createElement('div');
-        hint.className = 'sticky left-full float-right pointer-events-none select-none text-[10px] font-bold text-nexus-500 bg-indigo-50/90 dark:bg-slate-800/90 border border-nexus-border dark:border-slate-700 rounded-full px-2 py-1 m-2 shadow-sm items-center gap-1 sm:hidden';
+        // Posicionado por CSS (absolute) e `aria-hidden`: a dica é só visual, o
+        // leitor de tela já anuncia a região com rolagem.
+        hint.className = 'nexus-scroll-hint';
+        hint.setAttribute('aria-hidden', 'true');
         hint.style.display = 'none';
-        hint.innerHTML = '<span class="material-symbols-outlined fa-solid fa-arrows-left-right text-[14px] align-middle" data-icon="swipe" aria-hidden="true"></span> <span class="align-middle">Deslize</span>';
+        hint.innerHTML = '<span class="material-symbols-outlined fa-solid fa-arrows-left-right text-[14px]" data-icon="swipe" aria-hidden="true"></span> <span>Deslize</span>';
         box.appendChild(hint);
         const atualizar = () => {
           hint.style.display = (needsScroll() && box.scrollLeft <= 4) ? 'inline-flex' : 'none';
@@ -411,7 +565,7 @@
     aplicarHintDeRolagemTabelas();
     // tabelas renderizadas depois (Realtime / filtros) também recebem a dica
     if (window.MutationObserver) {
-      const mo = new MutationObserver(() => { if (!document.__nexusScrollHintBusy) { document.__nexusScrollHintBusy = true; setTimeout(() => { aplicarHintDeRolagemTabelas(); document.__nexusScrollHintBusy = false; }, 120); } });
+      const mo = new MutationObserver(() => { if (!document.__nexusScrollHintBusy) { document.__nexusScrollHintBusy = true; setTimeout(() => { aplicarHintDeRolagemTabelas(); aplicarSemanticaTabelas(); document.__nexusScrollHintBusy = false; }, 120); } });
       mo.observe(document.body, { childList: true, subtree: true });
     }
 
@@ -443,11 +597,11 @@
 
       const closeBtn = feedbackModal.querySelector('#globalFeedbackBtn');
       if (closeBtn) {
-        closeBtn.addEventListener('click', () => feedbackModal.classList.add('hidden'));
+        closeBtn.addEventListener('click', () => {
+          if (typeof window.__nexusFecharFeedback === 'function') window.__nexusFecharFeedback();
+          else feedbackModal.classList.add('hidden');
+        });
       }
-      feedbackModal.addEventListener('click', (e) => {
-        if (e.target === feedbackModal) feedbackModal.classList.add('hidden');
-      });
     }
 
     // Injeta Modais Customizados para Substituir Confirm e Prompt Nativos (Item 6)
@@ -818,18 +972,38 @@
       if (titleEl) titleEl.textContent = msg ? titleOrMsg : 'Confirmação Operacional';
       if (msgEl) msgEl.textContent = msg || titleOrMsg;
 
+      const focoAnterior = document.activeElement;
       modal.classList.remove('hidden');
+      if (okBtn && typeof okBtn.focus === 'function') okBtn.focus();
 
-      function cleanup() {
+      function limpar() {
         modal.classList.add('hidden');
         okBtn.removeEventListener('click', onOk);
         cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('keydown', onKeydown);
+        modal.removeEventListener('click', onBackdrop);
+        if (focoAnterior && focoAnterior.isConnected && typeof focoAnterior.focus === 'function') {
+          focoAnterior.focus();
+        }
       }
-      function onOk() { cleanup(); resolve(true); }
-      function onCancel() { cleanup(); resolve(false); }
+      function onOk() { limpar(); resolve(true); }
+      function onCancel() { limpar(); resolve(false); }
+      function onKeydown(evento) {
+        if (evento.key === 'Escape') {
+          evento.preventDefault();
+          onCancel();
+          return;
+        }
+        nexusAprisionarTab(modal, evento);
+      }
+      function onBackdrop(evento) {
+        if (evento.target === modal) onCancel();
+      }
 
       okBtn.addEventListener('click', onOk);
       cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('keydown', onKeydown);
+      modal.addEventListener('click', onBackdrop);
 
       // Suporte a testes automatizados headless (auto-confirma modal customizado se executado em teste headless)
       if (navigator.userAgent && (navigator.userAgent.includes('Headless') || navigator.userAgent.includes('Playwright'))) {
@@ -865,22 +1039,41 @@
       if (msgEl) msgEl.textContent = msg || titleOrMsg;
       if (inputEl) inputEl.value = defaultValue || '';
 
+      const focoAnterior = document.activeElement;
       modal.classList.remove('hidden');
       if (inputEl) {
         inputEl.focus();
         inputEl.select();
       }
 
-      function cleanup() {
+      function limpar() {
         modal.classList.add('hidden');
         okBtn.removeEventListener('click', onOk);
         cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('keydown', onKeydown);
+        modal.removeEventListener('click', onBackdrop);
+        if (focoAnterior && focoAnterior.isConnected && typeof focoAnterior.focus === 'function') {
+          focoAnterior.focus();
+        }
       }
-      function onOk() { cleanup(); resolve(inputEl ? inputEl.value.trim() : ''); }
-      function onCancel() { cleanup(); resolve(null); }
+      function onOk() { limpar(); resolve(inputEl ? inputEl.value.trim() : ''); }
+      function onCancel() { limpar(); resolve(null); }
+      function onKeydown(evento) {
+        if (evento.key === 'Escape') {
+          evento.preventDefault();
+          onCancel();
+          return;
+        }
+        nexusAprisionarTab(modal, evento);
+      }
+      function onBackdrop(evento) {
+        if (evento.target === modal) onCancel();
+      }
 
       okBtn.addEventListener('click', onOk);
       cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('keydown', onKeydown);
+      modal.addEventListener('click', onBackdrop);
     });
   };
 
@@ -914,7 +1107,26 @@
       if (icon) icon.textContent = 'info';
     }
 
+    // Acessibilidade do diálogo (skill overlay-and-dialog-system): o foco vai
+    // para o botão OK, Esc fecha e, ao fechar, o foco volta para onde estava.
+    if (!modal.dataset.nexusA11yBound) {
+      modal.dataset.nexusA11yBound = '1';
+      modal.addEventListener('keydown', (evento) => {
+        if (evento.key === 'Escape' && !modal.classList.contains('hidden')) {
+          evento.preventDefault();
+          window.__nexusFecharFeedback();
+          return;
+        }
+        nexusAprisionarTab(modal, evento);
+      });
+      modal.addEventListener('click', (evento) => {
+        if (evento.target === modal) window.__nexusFecharFeedback();
+      });
+    }
+    window.__nexusFeedbackOrigem = document.activeElement;
     modal.classList.remove('hidden');
+    const okFeedbackBtn = modal.querySelector('#globalFeedbackBtn');
+    if (okFeedbackBtn && typeof okFeedbackBtn.focus === 'function') okFeedbackBtn.focus();
 
     // Backlog 3 (8.7): feedbacks de sucesso/info se fecham sozinhos em 5 segundos —
     // o usuário não precisa do clique de confirmação. Erros e alertas exigem clique.
@@ -924,10 +1136,25 @@
     }
     if (tipo === 'sucesso' || tipo === 'success' || tipo === 'info') {
       window.__nexusFeedbackTimer = setTimeout(() => {
-        modal.classList.add('hidden');
-        window.__nexusFeedbackTimer = null;
+        window.__nexusFecharFeedback();
       }, 5000);
     }
+  };
+
+  /**
+   * Fecha o diálogo de feedback devolvendo o foco ao elemento que o abriu.
+   * O botão OK, o clique no fundo, o Esc e o timer automático passam por aqui.
+   */
+  window.__nexusFecharFeedback = function __nexusFecharFeedback() {
+    const modal = document.getElementById('globalFeedbackModal');
+    if (window.__nexusFeedbackTimer) {
+      clearTimeout(window.__nexusFeedbackTimer);
+      window.__nexusFeedbackTimer = null;
+    }
+    if (modal) modal.classList.add('hidden');
+    const origem = window.__nexusFeedbackOrigem;
+    window.__nexusFeedbackOrigem = null;
+    if (origem && origem.isConnected && typeof origem.focus === 'function') origem.focus();
   };
 
   /**
