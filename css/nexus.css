@@ -620,9 +620,6 @@ video {
 .left-3\.5 {
   left: 0.875rem;
 }
-.left-full {
-  left: 100%;
-}
 .right-0 {
   right: 0px;
 }
@@ -652,12 +649,6 @@ video {
 }
 .z-\[60\] {
   z-index: 60;
-}
-.float-right {
-  float: right;
-}
-.m-2 {
-  margin: 0.5rem;
 }
 .mx-1 {
   margin-left: 0.25rem;
@@ -1012,9 +1003,6 @@ video {
 .cursor-pointer {
   cursor: pointer;
 }
-.select-none {
-  user-select: none;
-}
 .resize {
   resize: both;
 }
@@ -1335,9 +1323,6 @@ video {
   --tw-bg-opacity: 1;
   background-color: rgb(238 242 255 / var(--tw-bg-opacity, 1));
 }
-.bg-indigo-50\/90 {
-  background-color: rgb(238 242 255 / 0.9);
-}
 .bg-indigo-600 {
   --tw-bg-opacity: 1;
   background-color: rgb(79 70 229 / var(--tw-bg-opacity, 1));
@@ -1554,6 +1539,9 @@ video {
 }
 .pb-4 {
   padding-bottom: 1rem;
+}
+.pb-\[max\(1rem\2c env\(safe-area-inset-bottom\)\)\] {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 .pl-11 {
   padding-left: 2.75rem;
@@ -2228,13 +2216,77 @@ main :not(td):not(th):not(.sm\:flex-nowrap).flex.items-start.justify-between {
   }
 }
 
-/* Foco sempre visível no teclado (o app usa muitos botões com ícone). */
-:focus-visible {
-  outline: 2px solid #445987;
+/* ---------------------------------------------------------------------------
+ * FOCO VISÍVEL (skill focus-indicator-design-system / focus-visible-styling-system)
+ * ---------------------------------------------------------------------------
+ * O indicador é a única pista de navegação por teclado. Ele precisa de 3:1 de
+ * contraste contra o fundo adjacente nos dois temas e não pode ser apagado por
+ * utilitários `focus-visible:outline-none` espalhados pelos componentes.
+ *
+ *   luz   → #445987 (nexus-500) sobre branco/cinza-claro  = 6,9:1
+ *   escuro→ #c7d2fe (indigo-200) sobre slate-900          = 12:1
+ *
+ * O Tailwind emite os utilitários no fim da folha (camada utilities), então o
+ * utilitário `.focus-visible\:outline-none:focus-visible` (0,2,0) venceria uma
+ * regra `:focus-visible` simples. A repetição do pseudo-classe eleva a
+ * especificidade para (0,3,0) sem recorrer a `!important` — o `outline` nativo
+ * continua existindo para o Windows High Contrast (forced-colors).
+ */
+:root {
+  --nexus-focus: #445987;
+  --nexus-focus-halo: rgba(68, 89, 135, 0.25);
+}
+html.dark {
+  --nexus-focus: #c7d2fe;
+  --nexus-focus-halo: rgba(199, 210, 254, 0.22);
+}
+:focus-visible:focus-visible:focus-visible {
+  outline: 3px solid var(--nexus-focus);
   outline-offset: 2px;
 }
-html.dark :focus-visible {
-  outline-color: #a5b4fc;
+html.dark :focus-visible:focus-visible:focus-visible {
+  outline-color: var(--nexus-focus);
+}
+/* Campos de texto e selects ficam com o anel dentro do próprio controle para não
+   encostar nos rótulos vizinhos (Inset Focus Ring, skill de foco). */
+input:focus-visible:focus-visible:focus-visible,
+select:focus-visible:focus-visible:focus-visible,
+textarea:focus-visible:focus-visible:focus-visible {
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 3px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * CONTRASTE DE TEXTO SECUNDÁRIO (skill accessible-color-system)
+ * ---------------------------------------------------------------------------
+ * No tema claro, `text-slate-400` (#94A3B8) sobre branco tem 2,6:1 — abaixo de
+ * 4,5:1 para texto e de 3:1 para ícones. O tom sobe para slate-500 (#64748B,
+ * 4,8:1). As superfícies escuras que existem no tema claro (sidebar e faixa de
+ * emergência) mantêm o tom original, que ali tem 5,9:1.
+ *
+ * No tema escuro o problema é o inverso: `text-slate-600` (#475569) sobre
+ * slate-900 tem 2,6:1. Dentro de <main> ele sobe para slate-400 (6,9:1) — os
+ * `dark:text-*` explícitos continuam vencendo por especificidade do `.dark`.
+ */
+html:not(.dark) .text-slate-400 {
+  color: #64748b;
+}
+html:not(.dark) #appSidebar .text-slate-400,
+html:not(.dark) #nexusPanicFooter .text-slate-400 {
+  color: #94a3b8;
+}
+html.dark main .text-slate-600,
+html.dark main .text-slate-500 {
+  color: #94a3b8;
+}
+html.dark main button.text-slate-500,
+html.dark main button.text-slate-600 {
+  color: #94a3b8;
 }
 
 /* Quem prefere menos movimento recebe transições e animações reduzidas. */
@@ -2353,7 +2405,9 @@ html.dark :focus-visible {
 #nexusPanicFooter {
   transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
-@media (min-width: 640px) {
+/* Só no desktop a sidebar ocupa espaço; no celular a gaveta flutua sobre a
+   página, então a faixa de emergência permanece de ponta a ponta. */
+@media (min-width: 768px) {
   html.nexus-sidebar-open #nexusPanicFooter {
     left: min(20rem, 90vw) !important;
     right: 0 !important;
@@ -2405,12 +2459,52 @@ html.dark :focus-visible {
   #mobileMenuToggle {
     display: none;
   }
+  /* -------------------------------------------------------------------------
+   * SHELL DE DESKTOP (skill dashboard-layout-system / sidebar-navigation-system)
+   * -------------------------------------------------------------------------
+   * A sidebar PARTICIPA do layout (sticky dentro da linha flex que já começa
+   * abaixo da topbar), então ela nunca cobre o conteúdo: main é empurrado.
+   * Recolher remove a coluna (largura 0) em vez de deslizar uma gaveta sobre a
+   * tela — o overlay escuro e o botão de fechar existem apenas no celular.
+   * Sem transição de largura: a mudança é instantânea, evitando reflow animado.
+   */
   #appSidebar {
-    position: fixed !important;
-    top: 4rem;
-    height: calc(100vh - 4rem);
-    max-height: calc(100vh - 4rem);
+    position: sticky !important;
+    top: 0;
+    bottom: auto;
+    left: auto;
+    height: 100%;
+    max-height: 100%;
     width: min(20rem, 90vw) !important;
+    min-width: 0;
+    transform: none !important;
+    z-index: 30 !important;
+    box-shadow: none !important;
+    transition: none !important;
+    overflow: hidden;
+  }
+  /* Recolher zera a coluna. A classe `-translate-x-full` sozinha NÃO recolhe
+     no desktop: ela já vem no HTML (estado da gaveta móvel) e, se recolhesse,
+     a página abriria sem a coluna e o conteúdo daria um salto de 320 px quando
+     o layout.js rodasse (CLS). Quem recolhe de verdade é o botão da topbar, que
+     aplica `nexus-sidebar-collapsed`. */
+  #appSidebar.nexus-sidebar-collapsed {
+    width: 0 !important;
+    border-right-width: 0 !important;
+    transform: none !important;
+  }
+  /* Pré-JS a página já traz `-translate-x-full` (estado da gaveta móvel); no
+     desktop esse estado é ignorado para a coluna aparecer no lugar desde o
+     primeiro quadro, sem deslizar depois que o layout.js roda. */
+  #appSidebar,
+  #appSidebar.-translate-x-full,
+  #appSidebar.nexus-sidebar-collapsed {
+    transform: none !important;
+    box-shadow: none !important;
+  }
+  /* No desktop a gaveta é uma coluna fixa: o fundo escurecido nunca aparece. */
+  #sidebarMobileOverlay {
+    display: none !important;
   }
 }
 
@@ -2622,807 +2716,934 @@ table tbody tr {
   }
 }
 
+
+/* ===========================================================================
+ * REVISÃO DE UI/UX — skills coastai (website-design / website-development)
+ * ---------------------------------------------------------------------------
+ * Bloco de regras transversais aplicadas a todas as telas. Cada grupo cita a
+ * skill que o originou e o problema observado nas capturas de tela
+ * (docs/screenshots). Regras aqui são intencionais e globais: preferi corrigir
+ * o padrão na folha compartilhada a remendar página por página.
+ * =========================================================================== */
+
+/* -- ESPAÇAMENTO FLUIDO ENTRE SEÇÕES (fluid-spacing-system) -------------------
+ * O gap fixo de 1.5rem deixava as telas apertadas no tablet e esparsas em
+ * monitores grandes. A escala cresce só nos degraus maiores (S → L). */
+:root {
+  --nexus-space-section: clamp(0.875rem, 0.6rem + 0.9vw, 1.5rem);
+  --nexus-space-page: clamp(0.75rem, 0.5rem + 1vw, 1.5rem);
+}
+main.p-6 > div.flex-col.gap-6 {
+  gap: var(--nexus-space-section);
+}
+
+/* -- ÁREA SEGURA PARA A DOCA DE AGENTES IA (sticky-and-floating-ui) ----------
+ * O lançador flutuante (#nxmBotao) fica fixo no canto inferior direito e
+ * cobria a última linha de tabelas e os botões de filtro. Reservamos a faixa
+ * inferior do conteúdo (e a área segura de aparelhos com notch) para que nada
+ * fique permanentemente embaixo dele. */
+main.p-6 {
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 767px) {
+  main.p-6 {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* -- TABELAS DE DADOS (data-table-ui-system / responsive-data-tables) --------
+ * 1. Alinhamento vertical central: células de status e de ações não ficam mais
+ *    "flutuando" no topo de linhas altas.
+ * 2. Números e códigos monoespaçados usam `tabular-nums` para alinhar dígitos
+ *    entre linhas (comparação rápida de volume/peso).
+ * 3. Cabeçalhos de tabela ganham caixa alta discreta e não quebram em três
+ *    linhas quando o texto é longo. */
+main table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+main table th,
+main table td {
+  vertical-align: middle;
+}
+main table thead th {
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #475569;
+}
+html.dark main table thead th {
+  color: #94a3b8;
+}
+main table td.font-mono,
+main table th.font-mono,
+main table td.text-right,
+main table th.text-right {
+  font-variant-numeric: tabular-nums;
+}
+/* Controles dentro da célula de ações nunca estouram a linha: podem encolher e
+   quebrar em mais de uma linha sem empurrar texto para fora do <td>. */
+main table td > .flex,
+main table td .flex-wrap {
+  min-width: 0;
+}
+main table td button,
+main table td .nexus-acao {
+  flex: 0 0 auto;
+}
+
+/* Região de rolagem horizontal das tabelas: foco visível e dica de gesto
+   posicionada de forma absoluta (antes ela era um <div> com `float` dentro do
+   contêiner, o que aumentava a altura do quadro em uma linha vazia). */
+.overflow-x-auto {
+  position: relative;
+  overscroll-behavior-x: contain;
+}
+.overflow-x-auto:focus-visible {
+  outline-offset: -3px;
+}
+.nexus-scroll-hint {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid #e1e5ed;
+  background: rgba(255, 255, 255, 0.94);
+  color: #445987;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.25);
+  pointer-events: none;
+}
+html.dark .nexus-scroll-hint {
+  background: rgba(30, 41, 59, 0.94);
+  border-color: #334155;
+  color: #c7d2fe;
+}
+
+/* -- ALVOS DE TOQUE (button-and-action-system / WCAG 2.5.8) ------------------
+ * Botões só com ícone (fechar modais, ocultar/mostrar código) precisam de pelo
+ * menos 44×44 px para uso com luvas no pátio. */
+[role="dialog"] button[aria-label^="Fechar"],
+[role="alertdialog"] button[aria-label^="Fechar"],
+#toggleOperatorCodeBtn,
+#closeRecoveryModal {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* -- ESTADO VAZIO PADRONIZADO (empty-state-system) --------------------------
+ * Antes as áreas sem conteúdo eram apenas um texto itálico cinza. O bloco
+ * abaixo segue a regra dos três pontos: âncora visual, contexto e ação. */
+.nexus-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.875rem;
+  background: #f8fafc;
+  color: #475569;
+}
+html.dark .nexus-empty-state {
+  border-color: #334155;
+  background: rgba(30, 41, 59, 0.5);
+  color: #cbd5e1;
+}
+.nexus-empty-state .nexus-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: #e2e8f0;
+  color: #445987;
+}
+html.dark .nexus-empty-state .nexus-empty-icon {
+  background: #334155;
+  color: #c7d2fe;
+}
+.nexus-empty-state strong {
+  color: #1e293b;
+}
+html.dark .nexus-empty-state strong {
+  color: #f1f5f9;
+}
+
+/* -- RÓTULOS DE AÇÃO EM TABELAS ---------------------------------------------
+ * A coluna "Ações" tem até cinco botões por linha. Rótulos completos só cabem
+ * a partir de 1536 px; abaixo disso o botão fica só com o ícone (o `title` e o
+ * `aria-label` do próprio botão continuam nomeando a ação). */
+@media (max-width: 1535px) {
+  main table .nexus-acao-label {
+    display: none;
+  }
+}
+
+/* -- LOGIN (form-design-system) ---------------------------------------------
+ * O par rótulo + selo "Intransferível" dividia uma linha de ~300 px e quebrava
+ * no meio da frase. Abaixo de 480 px o selo passa para a linha de baixo. */
+@media (max-width: 479px) {
+  #loginForm label[for="operatorCode"] {
+    align-items: flex-start;
+  }
+}
+#loginForm .nexus-field-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+/* -- MOVIMENTO REDUZIDO ------------------------------------------------------
+ * A doca e a dica de rolagem não dependem de animação para funcionar. */
+@media (prefers-reduced-motion: reduce) {
+  .nexus-scroll-hint {
+    transition: none !important;
+  }
+}
+
+/* -- LINK "PULAR PARA O CONTEÚDO" (site-navigation-system / WCAG 2.4.1) -----
+ * Fica fora da tela até receber foco por teclado; então aparece acima da
+ * topbar, à esquerda, sem empurrar o layout. */
+.nexus-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 120;
+  transform: translateY(-220%);
+  transition: transform 0.18s ease-out;
+  padding: 0.65rem 1rem;
+  border-radius: 0.6rem;
+  border: 2px solid #445987;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.45);
+  text-decoration: none;
+}
+html.dark .nexus-skip-link {
+  border-color: #c7d2fe;
+  background: #0f172a;
+  color: #f8fafc;
+}
+.nexus-skip-link:focus,
+.nexus-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* -- ITEM ATIVO DA NAVEGAÇÃO (sidebar-navigation-system) --------------------
+ * Além do fundo, uma barra vertical clara marca a página atual (o indicador
+ * ativo deve ser o estado mais proeminente da sidebar) e o alvo de toque fica
+ * com 44 px de altura mínima. */
+#appSidebar .sidebar-nav-item {
+  position: relative;
+  min-height: 44px;
+}
+#appSidebar .sidebar-nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0.3rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #c7d2fe;
+}
+#appSidebar .sidebar-nav-item[aria-current="page"] .sidebar-nav-label {
+  font-weight: 700;
+}
+
+/* O estado vazio da inspeção desaparece assim que um checklist é carregado. */
+#checklistFormContainer:not(.hidden) ~ #checklistEmptyState {
+  display: none;
+}
+
+/* -- CAMPOS DE FORMULÁRIO NO CELULAR (form-design-system) --------------------
+ * No pátio o preenchimento é feito com o celular na mão; os filtros e campos
+ * tinham 30 px de altura. Abaixo de 768 px todo campo de formulário das telas
+ * internas respeita o alvo de toque de 44 px. */
+@media (max-width: 767px) {
+  main form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  main form select,
+  main form textarea {
+    min-height: 44px;
+  }
+}
+
+/* Com o alarme global ativo, a faixa de emergência ocupa o rodapé da tela: o
+   conteúdo ganha essa altura extra de respiro para as últimas ações não ficarem
+   atrás do banner (skill sticky-and-floating-ui). */
+html.nexus-panic-active main.p-6 {
+  padding-bottom: calc(4.75rem + var(--nexus-panic-footer-h, 0px) + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* -- IDENTIFICADORES NA PRIMEIRA COLUNA (data-table-ui-system) --------------
+ * Códigos como OS-e778f8fe quebravam no meio ("OS-
+e778f8fe") quando a coluna
+ * era estreita. A primeira coluna de uma tabela de dados é o identificador da
+ * linha: mantê-la inteira facilita a leitura e a comparação. */
+main table tbody td:first-child:not([colspan]) {
+  white-space: nowrap;
+}
+
+/* -- PLACEHOLDERS LEGÍVEIS (form-design-system / accessible-color-system) ---
+ * O placeholder é texto: precisa de 4,5:1, como qualquer conteúdo. */
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
 .placeholder\:text-slate-400::placeholder {
   --tw-text-opacity: 1;
   color: rgb(148 163 184 / var(--tw-text-opacity, 1));
 }
-
 .after\:absolute::after {
   content: var(--tw-content);
   position: absolute;
 }
-
 .after\:left-\[2px\]::after {
   content: var(--tw-content);
   left: 2px;
 }
-
 .after\:top-\[2px\]::after {
   content: var(--tw-content);
   top: 2px;
 }
-
 .after\:h-5::after {
   content: var(--tw-content);
   height: 1.25rem;
 }
-
 .after\:w-5::after {
   content: var(--tw-content);
   width: 1.25rem;
 }
-
 .after\:rounded-full::after {
   content: var(--tw-content);
   border-radius: 9999px;
 }
-
 .after\:bg-white::after {
   content: var(--tw-content);
   --tw-bg-opacity: 1;
   background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
 }
-
 .after\:transition-all::after {
   content: var(--tw-content);
   transition-property: all;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 150ms;
 }
-
 .after\:content-\[\'\'\]::after {
   --tw-content: '';
   content: var(--tw-content);
 }
-
 .last\:border-0:last-child {
   border-width: 0px;
 }
-
 .hover\:border-amber-400:hover {
   --tw-border-opacity: 1;
   border-color: rgb(251 191 36 / var(--tw-border-opacity, 1));
 }
-
 .hover\:border-blue-400:hover {
   --tw-border-opacity: 1;
   border-color: rgb(96 165 250 / var(--tw-border-opacity, 1));
 }
-
 .hover\:border-emerald-400:hover {
   --tw-border-opacity: 1;
   border-color: rgb(52 211 153 / var(--tw-border-opacity, 1));
 }
-
 .hover\:border-indigo-400:hover {
   --tw-border-opacity: 1;
   border-color: rgb(129 140 248 / var(--tw-border-opacity, 1));
 }
-
 .hover\:border-nexus-500:hover {
   --tw-border-opacity: 1;
   border-color: rgb(68 89 135 / var(--tw-border-opacity, 1));
 }
-
 .hover\:bg-amber-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(180 83 9 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-blue-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(29 78 216 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-emerald-100\/60:hover {
   background-color: rgb(209 250 229 / 0.6);
 }
-
 .hover\:bg-emerald-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(4 120 87 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-emerald-800:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(6 95 70 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-indigo-100:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(224 231 255 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-indigo-50\/50:hover {
   background-color: rgb(238 242 255 / 0.5);
 }
-
 .hover\:bg-indigo-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(67 56 202 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-nexus-900:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(30 41 59 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-nexus-bg:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(245 247 250 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-purple-800:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(107 33 168 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-red-100:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(254 226 226 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-red-100\/60:hover {
   background-color: rgb(254 226 226 / 0.6);
 }
-
 .hover\:bg-red-50:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(254 242 242 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-red-500:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-red-600:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(220 38 38 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-red-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(185 28 28 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-100:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(241 245 249 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-200:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(226 232 240 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-200\/60:hover {
   background-color: rgb(226 232 240 / 0.6);
 }
-
 .hover\:bg-slate-200\/70:hover {
   background-color: rgb(226 232 240 / 0.7);
 }
-
 .hover\:bg-slate-300:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(203 213 225 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-50:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(51 65 85 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-800:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(30 41 59 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-slate-900:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(15 23 42 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:bg-teal-700:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(15 118 110 / var(--tw-bg-opacity, 1));
 }
-
 .hover\:text-nexus-900:hover {
   --tw-text-opacity: 1;
   color: rgb(30 41 59 / var(--tw-text-opacity, 1));
 }
-
 .hover\:text-slate-600:hover {
   --tw-text-opacity: 1;
   color: rgb(71 85 105 / var(--tw-text-opacity, 1));
 }
-
 .hover\:text-white:hover {
   --tw-text-opacity: 1;
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
-
 .hover\:underline:hover {
   text-decoration-line: underline;
 }
-
 .focus\:outline-none:focus {
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
-
 .focus\:ring-2:focus {
   --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
   box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
 }
-
 .focus\:ring-nexus-500:focus {
   --tw-ring-opacity: 1;
   --tw-ring-color: rgb(68 89 135 / var(--tw-ring-opacity, 1));
 }
-
 .focus\:ring-nexus-500\/60:focus {
   --tw-ring-color: rgb(68 89 135 / 0.6);
 }
-
 .focus\:ring-offset-2:focus {
   --tw-ring-offset-width: 2px;
 }
-
 .focus-visible\:outline-none:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
-
 .focus-visible\:outline:focus-visible {
   outline-style: solid;
 }
-
 .focus-visible\:outline-2:focus-visible {
   outline-width: 2px;
 }
-
 .focus-visible\:outline-offset-2:focus-visible {
   outline-offset: 2px;
 }
-
 .focus-visible\:outline-nexus-500:focus-visible {
   outline-color: #445987;
 }
-
 .focus-visible\:ring-2:focus-visible {
   --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
   box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
 }
-
 .focus-visible\:ring-nexus-500:focus-visible {
   --tw-ring-opacity: 1;
   --tw-ring-color: rgb(68 89 135 / var(--tw-ring-opacity, 1));
 }
-
 .active\:scale-\[0\.99\]:active {
   --tw-scale-x: 0.99;
   --tw-scale-y: 0.99;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
-
 .disabled\:cursor-not-allowed:disabled {
   cursor: not-allowed;
 }
-
 .disabled\:cursor-wait:disabled {
   cursor: wait;
 }
-
 .disabled\:opacity-50:disabled {
   opacity: 0.5;
 }
-
 .disabled\:opacity-60:disabled {
   opacity: 0.6;
 }
-
 .peer:checked ~ .peer-checked\:bg-nexus-500 {
   --tw-bg-opacity: 1;
   background-color: rgb(68 89 135 / var(--tw-bg-opacity, 1));
 }
-
 .peer:checked ~ .peer-checked\:after\:translate-x-full::after {
   content: var(--tw-content);
   --tw-translate-x: 100%;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
-
 .dark\:divide-emerald-800\/60:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
   border-color: rgb(6 95 70 / 0.6);
 }
-
 .dark\:divide-red-900\/60:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
   border-color: rgb(127 29 29 / 0.6);
 }
-
 .dark\:divide-slate-700:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
   --tw-divide-opacity: 1;
   border-color: rgb(51 65 85 / var(--tw-divide-opacity, 1));
 }
-
 .dark\:divide-slate-800:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
   --tw-divide-opacity: 1;
   border-color: rgb(30 41 59 / var(--tw-divide-opacity, 1));
 }
-
 .dark\:border-amber-800:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(146 64 14 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-amber-800\/60:is(.dark *) {
   border-color: rgb(146 64 14 / 0.6);
 }
-
 .dark\:border-amber-900:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(120 53 15 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-amber-900\/40:is(.dark *) {
   border-color: rgb(120 53 15 / 0.4);
 }
-
 .dark\:border-amber-900\/60:is(.dark *) {
   border-color: rgb(120 53 15 / 0.6);
 }
-
 .dark\:border-emerald-800:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(6 95 70 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-emerald-800\/60:is(.dark *) {
   border-color: rgb(6 95 70 / 0.6);
 }
-
 .dark\:border-emerald-900:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(6 78 59 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-emerald-900\/60:is(.dark *) {
   border-color: rgb(6 78 59 / 0.6);
 }
-
 .dark\:border-indigo-800:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(55 48 163 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-indigo-900:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(49 46 129 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-nexus-dark-border:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(51 65 85 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-red-800:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(153 27 27 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-red-900:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(127 29 29 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-red-900\/60:is(.dark *) {
   border-color: rgb(127 29 29 / 0.6);
 }
-
 .dark\:border-rose-800\/60:is(.dark *) {
   border-color: rgb(159 18 57 / 0.6);
 }
-
 .dark\:border-slate-700:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(51 65 85 / var(--tw-border-opacity, 1));
 }
-
 .dark\:border-slate-700\/60:is(.dark *) {
   border-color: rgb(51 65 85 / 0.6);
 }
-
 .dark\:border-slate-700\/80:is(.dark *) {
   border-color: rgb(51 65 85 / 0.8);
 }
-
 .dark\:border-slate-800:is(.dark *) {
   --tw-border-opacity: 1;
   border-color: rgb(30 41 59 / var(--tw-border-opacity, 1));
 }
-
 .dark\:bg-amber-900\/60:is(.dark *) {
   background-color: rgb(120 53 15 / 0.6);
 }
-
 .dark\:bg-amber-950:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(69 26 3 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-amber-950\/30:is(.dark *) {
   background-color: rgb(69 26 3 / 0.3);
 }
-
 .dark\:bg-amber-950\/40:is(.dark *) {
   background-color: rgb(69 26 3 / 0.4);
 }
-
 .dark\:bg-amber-950\/50:is(.dark *) {
   background-color: rgb(69 26 3 / 0.5);
 }
-
 .dark\:bg-amber-950\/60:is(.dark *) {
   background-color: rgb(69 26 3 / 0.6);
 }
-
 .dark\:bg-blue-950\/60:is(.dark *) {
   background-color: rgb(23 37 84 / 0.6);
 }
-
 .dark\:bg-emerald-800:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(6 95 70 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-emerald-900:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(6 78 59 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-emerald-900\/60:is(.dark *) {
   background-color: rgb(6 78 59 / 0.6);
 }
-
 .dark\:bg-emerald-950:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(2 44 34 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-emerald-950\/30:is(.dark *) {
   background-color: rgb(2 44 34 / 0.3);
 }
-
 .dark\:bg-emerald-950\/40:is(.dark *) {
   background-color: rgb(2 44 34 / 0.4);
 }
-
 .dark\:bg-emerald-950\/60:is(.dark *) {
   background-color: rgb(2 44 34 / 0.6);
 }
-
 .dark\:bg-emerald-950\/80:is(.dark *) {
   background-color: rgb(2 44 34 / 0.8);
 }
-
 .dark\:bg-green-950\/60:is(.dark *) {
   background-color: rgb(5 46 22 / 0.6);
 }
-
 .dark\:bg-indigo-950:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(30 27 75 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-indigo-950\/50:is(.dark *) {
   background-color: rgb(30 27 75 / 0.5);
 }
-
 .dark\:bg-indigo-950\/60:is(.dark *) {
   background-color: rgb(30 27 75 / 0.6);
 }
-
 .dark\:bg-indigo-950\/80:is(.dark *) {
   background-color: rgb(30 27 75 / 0.8);
 }
-
 .dark\:bg-nexus-dark-bg:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(15 23 42 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-purple-950\/60:is(.dark *) {
   background-color: rgb(59 7 100 / 0.6);
 }
-
 .dark\:bg-red-800:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(153 27 27 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-red-950\/30:is(.dark *) {
   background-color: rgb(69 10 10 / 0.3);
 }
-
 .dark\:bg-red-950\/40:is(.dark *) {
   background-color: rgb(69 10 10 / 0.4);
 }
-
 .dark\:bg-red-950\/60:is(.dark *) {
   background-color: rgb(69 10 10 / 0.6);
 }
-
 .dark\:bg-red-950\/80:is(.dark *) {
   background-color: rgb(69 10 10 / 0.8);
 }
-
 .dark\:bg-rose-950\/60:is(.dark *) {
   background-color: rgb(76 5 25 / 0.6);
 }
-
 .dark\:bg-slate-700:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(51 65 85 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-slate-700\/40:is(.dark *) {
   background-color: rgb(51 65 85 / 0.4);
 }
-
 .dark\:bg-slate-800:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(30 41 59 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-slate-800\/40:is(.dark *) {
   background-color: rgb(30 41 59 / 0.4);
 }
-
 .dark\:bg-slate-800\/50:is(.dark *) {
   background-color: rgb(30 41 59 / 0.5);
 }
-
 .dark\:bg-slate-800\/60:is(.dark *) {
   background-color: rgb(30 41 59 / 0.6);
 }
-
 .dark\:bg-slate-800\/80:is(.dark *) {
   background-color: rgb(30 41 59 / 0.8);
 }
-
 .dark\:bg-slate-800\/90:is(.dark *) {
   background-color: rgb(30 41 59 / 0.9);
 }
-
 .dark\:bg-slate-900:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(15 23 42 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:bg-slate-900\/80:is(.dark *) {
   background-color: rgb(15 23 42 / 0.8);
 }
-
 .dark\:text-amber-200:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(253 230 138 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-amber-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(252 211 77 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-amber-300\/90:is(.dark *) {
   color: rgb(252 211 77 / 0.9);
 }
-
 .dark\:text-amber-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(251 191 36 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-blue-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(147 197 253 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-blue-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(96 165 250 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-emerald-100:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(209 250 229 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-emerald-200:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(167 243 208 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-emerald-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(110 231 183 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-emerald-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(52 211 153 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-green-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(134 239 172 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-indigo-200:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(199 210 254 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-indigo-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(165 180 252 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-indigo-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(129 140 248 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-purple-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(216 180 254 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-purple-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(192 132 252 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-red-100:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(254 226 226 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-red-200:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(254 202 202 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-red-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(252 165 165 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-red-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(248 113 113 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-red-500:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(239 68 68 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-rose-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(253 164 175 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-rose-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(251 113 133 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-100:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(241 245 249 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-200:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(226 232 240 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-300:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(203 213 225 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-400:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(148 163 184 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-500:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(100 116 139 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-slate-600:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(71 85 105 / var(--tw-text-opacity, 1));
 }
-
 .dark\:text-white:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
-
 .dark\:opacity-10:is(.dark *) {
   opacity: 0.1;
 }
-
 .dark\:hover\:bg-emerald-900\/40:hover:is(.dark *) {
   background-color: rgb(6 78 59 / 0.4);
 }
-
 .dark\:hover\:bg-indigo-900\/60:hover:is(.dark *) {
   background-color: rgb(49 46 129 / 0.6);
 }
-
 .dark\:hover\:bg-red-900\/60:hover:is(.dark *) {
   background-color: rgb(127 29 29 / 0.6);
 }
-
 .dark\:hover\:bg-red-950\/40:hover:is(.dark *) {
   background-color: rgb(69 10 10 / 0.4);
 }
-
 .dark\:hover\:bg-red-950\/60:hover:is(.dark *) {
   background-color: rgb(69 10 10 / 0.6);
 }
-
 .dark\:hover\:bg-slate-600:hover:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(71 85 105 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:hover\:bg-slate-700:hover:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(51 65 85 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:hover\:bg-slate-700\/40:hover:is(.dark *) {
   background-color: rgb(51 65 85 / 0.4);
 }
-
 .dark\:hover\:bg-slate-700\/70:hover:is(.dark *) {
   background-color: rgb(51 65 85 / 0.7);
 }
-
 .dark\:hover\:bg-slate-800:hover:is(.dark *) {
   --tw-bg-opacity: 1;
   background-color: rgb(30 41 59 / var(--tw-bg-opacity, 1));
 }
-
 .dark\:hover\:bg-slate-800\/50:hover:is(.dark *) {
   background-color: rgb(30 41 59 / 0.5);
 }
-
 .dark\:hover\:text-slate-200:hover:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(226 232 240 / var(--tw-text-opacity, 1));
 }
-
 .dark\:hover\:text-white:hover:is(.dark *) {
   --tw-text-opacity: 1;
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
-
 @media (min-width: 640px) {
 
   .sm\:col-span-2 {
@@ -3445,10 +3666,6 @@ table tbody tr {
     display: flex;
   }
 
-  .sm\:hidden {
-    display: none;
-  }
-
   .sm\:h-10 {
     height: 2.5rem;
   }
@@ -3467,6 +3684,10 @@ table tbody tr {
 
   .sm\:w-auto {
     width: auto;
+  }
+
+  .sm\:shrink-0 {
+    flex-shrink: 0;
   }
 
   .sm\:grid-cols-2 {
@@ -3562,7 +3783,6 @@ table tbody tr {
     line-height: 1rem;
   }
 }
-
 @media (min-width: 768px) {
 
   .md\:static {
@@ -3630,7 +3850,6 @@ table tbody tr {
     padding: 1.5rem;
   }
 }
-
 @media (min-width: 1024px) {
 
   .lg\:col-span-6 {
@@ -3649,5 +3868,4 @@ table tbody tr {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
-
 

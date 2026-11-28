@@ -49,6 +49,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // Removida base de dados mock fictícia (Etapa 3 - Plano de Correção)
   const mockEmployees = [];
 
+  // Rótulo/estado do botão de tema para leitores de tela (o ícone sozinho não
+  // informa se o tema atual é claro ou escuro).
+  function descreverTema() {
+    if (!themeToggle) return;
+    const escuro = document.documentElement.classList.contains('dark');
+    themeToggle.setAttribute('aria-pressed', String(escuro));
+    themeToggle.setAttribute('aria-label', escuro ? 'Ativar tema claro' : 'Ativar tema escuro');
+  }
+
   // 1. Gestão de Tema Claro / Escuro (Dark Mode)
   function initTheme() {
     const savedTheme = localStorage.getItem('nexus_theme');
@@ -60,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.documentElement.classList.remove('dark');
       if (themeToggleIcon) themeToggleIcon.textContent = 'dark_mode';
     }
+    descreverTema();
   }
 
   if (themeToggle) {
@@ -69,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (themeToggleIcon) {
         themeToggleIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
       }
+      descreverTema();
     });
   }
 
@@ -322,12 +333,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 5. Gestão do Modal de Contingência (RN 15 / T1.8)
+  // Diálogo modal de verdade: foco entra no painel, Esc fecha, clique no fundo
+  // fecha, Tab circular fica contido e o foco volta ao botão de origem.
+  let focoAntesDoModal = null;
+  function focaveisDoModal() {
+    if (!recoveryModal) return [];
+    return Array.from(recoveryModal.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'))
+      .filter((el) => !el.disabled && !el.classList.contains('hidden'));
+  }
+
   function toggleRecoveryModal(show) {
     if (!recoveryModal) return;
     if (show) {
+      focoAntesDoModal = document.activeElement;
       recoveryModal.classList.remove('hidden');
+      const primeiro = focaveisDoModal()[0];
+      if (primeiro) primeiro.focus();
     } else {
       recoveryModal.classList.add('hidden');
+      if (focoAntesDoModal && focoAntesDoModal.isConnected && typeof focoAntesDoModal.focus === 'function') {
+        focoAntesDoModal.focus();
+      }
+      focoAntesDoModal = null;
     }
   }
 
@@ -338,6 +365,26 @@ document.addEventListener('DOMContentLoaded', () => {
   if (recoveryModal) {
     recoveryModal.addEventListener('click', (e) => {
       if (e.target === recoveryModal) toggleRecoveryModal(false);
+    });
+    recoveryModal.addEventListener('keydown', (e) => {
+      if (recoveryModal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        toggleRecoveryModal(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const itens = focaveisDoModal();
+      if (!itens.length) return;
+      const primeiro = itens[0];
+      const ultimo = itens[itens.length - 1];
+      if (e.shiftKey && document.activeElement === primeiro) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+      }
     });
   }
 });
