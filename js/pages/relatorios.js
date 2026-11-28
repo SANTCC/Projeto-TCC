@@ -726,17 +726,55 @@ document.addEventListener('DOMContentLoaded', () => {
     const inicioPeriodo = inicioDoPeriodo(periodoRelatorioAtual);
     const todosLogs = (logsDoBanco ? logsList : [...logsList, ...localLogs]).filter(l => logDentroDoPeriodo(l, inicioPeriodo));
 
+    // Agregação em uma passada: antes cada funcionário varria (e reordenava) TODOS os logs
+    // — O(funcionários × logs) por render. Aqui os logs são indexados uma única vez pelas
+    // chaves que o filtro original comparava e cada funcionário só percorre os seus.
+    // A chave mantém o tipo porque as comparações originais usavam `===`.
+    const chaveLog = (v) => `${typeof v}:${String(v)}`;
+    const logsPorChave = new Map();
+    todosLogs.forEach((l, ordem) => {
+      if (!l) return;
+      const ref = {
+        ordem,
+        ms: new Date(l.created_at || l.data_hora || 0).getTime() || 0,
+        bruto: l.created_at || l.data_hora || null
+      };
+      const chaves = new Set([l.codigo_individual, l.codigo_usuario, l.funcionario_id].map(chaveLog));
+      chaves.forEach((k) => {
+        const lista = logsPorChave.get(k);
+        if (lista) lista.push(ref); else logsPorChave.set(k, [ref]);
+      });
+    });
+
     const prodData = targetFuncs.map(func => {
-      const userLogs = todosLogs.filter(l => l.codigo_individual === func.codigo_individual || l.funcionario_id === func.id || l.codigo_usuario === func.codigo_individual || l.codigo_usuario === func.matricula);
-      const count = userLogs.length;
-      let lastOpStr = 'Sem operações no histórico';
-      if (userLogs.length > 0) {
-        const sorted = userLogs.sort((a, b) => new Date(b.created_at || b.data_hora || 0) - new Date(a.created_at || a.data_hora || 0));
-        const lastDate = sorted[0].created_at || sorted[0].data_hora;
-        if (lastDate) {
-          lastOpStr = new Date(lastDate).toLocaleString('pt-BR');
-        }
-      }
+      // Mesmas quatro comparações do filtro original: codigo_individual, funcionario_id,
+      // codigo_usuario × codigo_individual e codigo_usuario × matricula. O filtro era um OR,
+      // então cada log que casa por mais de uma chave conta (e ordena) uma vez só.
+      const chaves = new Set([
+        chaveLog(func.codigo_individual),
+        chaveLog(func.id),
+        chaveLog(func.matricula)
+      ]);
+      const vistos = new Set();
+      let count = 0;
+      let ultima = null;
+      chaves.forEach((k) => {
+        const lista = logsPorChave.get(k);
+        if (!lista) return;
+        lista.forEach((ref) => {
+          if (vistos.has(ref)) return;
+          vistos.add(ref);
+          count += 1;
+          // Mais recente vence; empate mantém o primeiro na ordem de `todosLogs`
+          // (mesmo resultado do sort estável descendente seguido de `[0]`).
+          if (!ultima || ref.ms > ultima.ms || (ref.ms === ultima.ms && ref.ordem < ultima.ordem)) {
+            ultima = ref;
+          }
+        });
+      });
+      const lastOpStr = (ultima && ultima.bruto)
+        ? new Date(ultima.bruto).toLocaleString('pt-BR')
+        : 'Sem operações no histórico';
       return {
         nome: func.nome || 'Colaborador',
         cargo: func.cargo || 'OPERACIONAL',
