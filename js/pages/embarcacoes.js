@@ -747,6 +747,94 @@ document.addEventListener('DOMContentLoaded', () => {
     return !!nomeNavio && String(c.navio || '').trim().toLowerCase() === nomeNavio;
   };
 
+  /**
+   * Índice carga → navio equivalente a `naviosList.find(cargaPertenceAoNavio(c, n))`, que era
+   * executado uma vez por carga (O(navios × cargas) a cada tique de 1 s do relógio do GPS).
+   *
+   * A precedência é a do `find` ORIGINAL, não a de "id primeiro": `cargaPertenceAoNavio` só
+   * compara por nome quando a carga não tem id OU o navio não tem id. Por isso o índice é
+   * montado percorrendo os navios na ordem da lista e atribuindo a primeira correspondência:
+   *  - navio com id  -> cargas com o mesmo id + cargas sem id de mesmo nome;
+   *  - navio sem id  -> todas as cargas de mesmo nome.
+   * Assim um navio sem id que aparece antes ainda vence, como acontecia no `find`.
+   */
+  function indexarNaviosPorCarga(cargas, navios) {
+    const listaCargas = Array.isArray(cargas) ? cargas : [];
+    const listaNavios = Array.isArray(navios) ? navios : [];
+    const cargasPorId = new Map();     // String(navioId) -> cargas com esse id
+    const cargasSemIdPorNome = new Map();
+    const cargasPorNome = new Map();   // nome -> todas as cargas com esse nome
+    const acumular = (mapa, chave, carga) => {
+      const lista = mapa.get(chave);
+      if (lista) lista.push(carga); else mapa.set(chave, [carga]);
+    };
+    listaCargas.forEach((c) => {
+      if (!c) return;
+      const nome = String(c.navio || '').trim().toLowerCase();
+      if (nome) acumular(cargasPorNome, nome, c);
+      const navioIdCarga = c.navioId || c.navio_id;
+      if (navioIdCarga) acumular(cargasPorId, String(navioIdCarga), c);
+      else if (nome) acumular(cargasSemIdPorNome, nome, c);
+    });
+
+    const indice = new Map();
+    const atribuir = (carga, navio) => { if (!indice.has(carga)) indice.set(carga, navio); };
+    listaNavios.forEach((n) => {
+      if (!n) return;
+      const nome = String(n.nome || '').trim().toLowerCase();
+      if (n.id) {
+        (cargasPorId.get(String(n.id)) || []).forEach((c) => atribuir(c, n));
+        if (nome) (cargasSemIdPorNome.get(nome) || []).forEach((c) => atribuir(c, n));
+      } else if (nome) {
+        (cargasPorNome.get(nome) || []).forEach((c) => atribuir(c, n));
+      }
+    });
+    return indice;
+  }
+
+  /**
+   * Índice de contêineres por referência para a coluna "Contêiner" das cargas do navio.
+   * Antes, cada carga fazia um `containersList.find(...)` dentro do laço dos navios
+   * (O(navios × cargas × contêineres) por tique). A ordem de precedência é a mesma do
+   * find original: `id`, depois `rawDbId`, depois `identificacao` (case-insensitive).
+   */
+  function indexarContainersPorReferencia(containers) {
+    const porId = new Map();
+    const porIdentificacao = new Map();
+    const indice = new Map();
+    (Array.isArray(containers) ? containers : []).forEach((ct) => {
+      if (!ct) return;
+      [ct.id, ct.rawDbId].forEach((v) => {
+        if (v === undefined || v === null) return;
+        const k = String(v);
+        if (!porId.has(k)) porId.set(k, ct);
+      });
+      const ident = String(ct.identificacao === undefined || ct.identificacao === null ? '' : ct.identificacao).toLowerCase();
+      if (ident && !porIdentificacao.has(ident)) porIdentificacao.set(ident, ct);
+    });
+    const buscar = (ref) => {
+      if (!ref) return null;
+      return porId.get(ref) || porIdentificacao.get(ref.toLowerCase()) || null;
+    };
+    Object.defineProperty(indice, 'buscar', { value: buscar, enumerable: false });
+    return indice;
+  }
+
+  /**
+   * Cargas agrupadas por nome de navio (campo legado `carga.navio`), preservando a ordem
+   * do cache. Substitui o `cargasFluxo.filter(...)` executado dentro do laço de navios —
+   * O(navios × cargas) → O(navios + cargas) por render.
+   */
+  function agruparCargasPorNomeNavio(cargas) {
+    const grupos = new Map();
+    (Array.isArray(cargas) ? cargas : []).forEach((c) => {
+      if (!c || !c.navio) return;
+      const chave = String(c.navio).toLowerCase();
+      const lista = grupos.get(chave);
+      if (lista) lista.push(c); else grupos.set(chave, [c]);
+    });
+    return grupos;
+  }
 
   // Renderiza Tabela de GPS com atualização viva em tempo real e entrega automática
   function renderGpsTable() {
@@ -801,13 +889,23 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
+    // Índices construídos uma vez por render: antes era um `naviosList.find(...)`
+    // por carga, ou seja, O(navios × cargas) a cada tique de 1 s do relógio.
+    const navioDaCarga = indexarNaviosPorCarga(cargasFluxo, naviosList);
+    // A entrega automática original filtrava por localização DENTRO do find, então o
+    // índice precisa considerar apenas os navios no porto de destino (mesma precedência).
+    const navioDestinoDaCarga = indexarNaviosPorCarga(
+      cargasFluxo,
+      naviosList.filter((n) => n && n.localizacao === 'NO_PORTO_DE_DESTINO')
+    );
+
     cargasFluxo.forEach((c) => {
       if (!c) return;
       if (['ENTREGUE', 'CANCELADA', 'RECUSADA'].includes(c.status)) {
         // Entrega legada ainda com vínculo ativo: registra o histórico antes
         // de liberar navio e contêiner (local e, abaixo, no banco).
         if (c.status === 'ENTREGUE' && (c.navio || c.navioId || c.navio_id || c.container || c.container_id || c.containerId)) {
-          const navioLegado = naviosList.find((n) => cargaPertenceAoNavio(c, n)) || null;
+          const navioLegado = navioDaCarga.get(c) || null;
           const historico = snapshotHistoricoEntrega(c, navioLegado);
           if (navioLegado && preservarVinculoContainerComNavio(c, navioLegado, historico)) {
             containersAtualizadosNaEntrega = true;
@@ -821,7 +919,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return;
       }
-      const navio = naviosList.find((n) => n.localizacao === 'NO_PORTO_DE_DESTINO' && cargaPertenceAoNavio(c, n));
+      const navio = navioDestinoDaCarga.get(c);
       if (!navio) return;
       const historico = snapshotHistoricoEntrega(c, navio);
       if (preservarVinculoContainerComNavio(c, navio, historico)) {
@@ -926,6 +1024,10 @@ document.addEventListener('DOMContentLoaded', () => {
         || ordemNomeNavio.compare(String(a.id || ''), String(b.id || ''));
     });
 
+    // Índices por render (uma passada) para as colunas de carga/contêiner de cada navio.
+    const cargasPorNomeNavio = agruparCargasPorNomeNavio(cargasFluxo);
+    const containersPorReferencia = indexarContainersPorReferencia(containersList);
+
     const embarcacoesCounterEl = document.getElementById('embarcacoesCounter');
     if (embarcacoesCounterEl) {
       embarcacoesCounterEl.textContent = `Exibindo ${naviosVisiveis.length} de ${naviosList.length} embarcação(ões)`;
@@ -1013,15 +1115,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      // Busca cargas do localstorage ou Supabase associadas a este navio (C2, C3)
-      const cargasDoNavio = cargasFluxo.filter(c => c.navio && c.navio.toLowerCase() === n.nome.toLowerCase());
+      // C2, C3: cargas associadas a este navio (índice montado uma vez por render)
+      const cargasDoNavio = cargasPorNomeNavio.get(String(n.nome || '').toLowerCase()) || [];
 
       let bercosInfoHtml = '<span class="text-slate-600 italic text-[11px]">Sem carga vinculada</span>';
       if (cargasDoNavio.length > 0) {
         bercosInfoHtml = cargasDoNavio.map(c => {
           const refCont = String(c.container || c.container_id || '').trim();
           const contMatch = refCont && Array.isArray(containersList)
-            ? containersList.find(ct => ct && (String(ct.id) === refCont || String(ct.rawDbId) === refCont || String(ct.identificacao).toLowerCase() === refCont.toLowerCase()))
+            ? containersPorReferencia.buscar(refCont)
             : null;
           const nomeContExibicao = contMatch && contMatch.identificacao ? contMatch.identificacao : (refCont || 'Não vinculado');
           return `
@@ -2710,9 +2812,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const ehSomenteLeitura = !!(window.NexusAuth && typeof window.NexusAuth.isReadOnly === 'function' && window.NexusAuth.isReadOnly());
 
     // 1. Resolve o nome do navio para contêineres que já possuem navio_id/navio
+    // (índice montado uma vez: antes era uma varredura de navios por contêiner)
+    const naviosPorChave = indexarNaviosPorChave(naviosList);
     containersList.forEach((ct) => {
       if (!ct) return;
-      const navioRef = navioAtualDoContainer(ct);
+      const navioRef = navioAtualDoContainer(ct, naviosPorChave);
       if (navioRef) {
         if (navioRef.nome && ct.navio !== navioRef.nome) {
           ct.navio = navioRef.nome;
@@ -2920,9 +3024,34 @@ document.addEventListener('DOMContentLoaded', () => {
     if (nome && !ROTULOS_NAVIO_EXIBICAO.test(nome)) refs.push(chaveVinculo(nome));
     return Array.from(new Set(refs));
   }
-  function navioAtualDoContainer(cont) {
+  /**
+   * Índice chave de vínculo (`chaveVinculo`) → navio, na ordem da lista (primeiro vence).
+   * Antes, `navioAtualDoContainer` varria TODOS os navios para cada contêiner — e é chamado
+   * por linha em `renderContainersTable` e por contêiner em `motivoBloqueioVinculoContainer`,
+   * ou seja O(contêineres × navios) por render em vez de O(contêineres + navios).
+   */
+  function indexarNaviosPorChave(navios) {
+    const indice = new Map();
+    (Array.isArray(navios) ? navios : []).forEach((n) => {
+      if (!n) return;
+      [n.id, n.rawDbId, n.nome, n.imo].forEach((v) => {
+        if (!v) return;
+        const k = chaveVinculo(v);
+        if (k && !indice.has(k)) indice.set(k, n);
+      });
+    });
+    return indice;
+  }
+  function navioAtualDoContainer(cont, naviosPorChave) {
     const refs = refsNavioDoContainer(cont);
     if (refs.length === 0) return null;
+    if (naviosPorChave instanceof Map) {
+      for (let i = 0; i < refs.length; i++) {
+        const achado = naviosPorChave.get(refs[i]);
+        if (achado) return achado;
+      }
+      return null;
+    }
     return naviosList.find(n => [n.id, n.rawDbId, n.nome, n.imo].filter(Boolean)
       .some(k => refs.includes(chaveVinculo(k)))) || null;
   }
@@ -2934,7 +3063,7 @@ document.addEventListener('DOMContentLoaded', () => {
       && [c.container, c.container_id, c.containerId].filter(Boolean).some(ref => refs.has(chaveVinculo(ref))));
   }
   // Devolve { titulo, mensagem } quando o vínculo está travado; caso contrário, null.
-  function motivoBloqueioVinculoContainer(cont) {
+  function motivoBloqueioVinculoContainer(cont, naviosPorChave) {
     if (!cont) return null;
     const estadoCont = String(cont.estado || 'OPERANTE').trim().toUpperCase();
     if (estadoCont === 'EM_TRANSITO') {
@@ -2944,7 +3073,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
     }
     if (refsNavioDoContainer(cont).length === 0) return null;
-    const navioAtual = navioAtualDoContainer(cont);
+    const navioAtual = navioAtualDoContainer(cont, naviosPorChave);
     const localizacaoAtual = navioAtual ? (navioAtual.localizacao || 'DENTRO_DO_PORTO') : null;
     const nomeCadastro = String(cont.navio || '').trim();
     const nomeNavio = (navioAtual && navioAtual.nome) || cont.navio_nome
@@ -2966,6 +3095,42 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   }
 
+  /**
+   * Agrupa as cargas ATIVAS (status não terminal) pela referência textual de contêiner
+   * (`carga.container`, case-insensitive). `listar(container)` devolve as cargas daquele
+   * contêiner casando por `identificacao` OU por `id`, na MESMA ordem do cache — o filtro
+   * por linha que existia antes era aplicado na ordem original, então duas listas não podem
+   * ser simplesmente concatenadas. Substitui um `JSON.parse` do localStorage por linha.
+   */
+  function agruparCargasAtivasPorContainer(cargas) {
+    const STATUS_TERMINAIS = ['ENTREGUE', 'CANCELADA', 'RECUSADA'];
+    const grupos = new Map(); // chave textual -> [{ ordem, carga }]
+    (Array.isArray(cargas) ? cargas : []).forEach((crg, ordem) => {
+      if (!crg || !crg.container) return;
+      if (STATUS_TERMINAIS.includes(crg.status)) return;
+      const chave = String(crg.container).toLowerCase();
+      const lista = grupos.get(chave);
+      const item = { ordem, carga: crg };
+      if (lista) lista.push(item); else grupos.set(chave, [item]);
+    });
+    const listar = (ct) => {
+      if (!ct) return [];
+      const chaves = [];
+      if (ct.identificacao !== undefined && ct.identificacao !== null) chaves.push(String(ct.identificacao).toLowerCase());
+      if (ct.id !== undefined && ct.id !== null) chaves.push(String(ct.id).toLowerCase());
+      const unicas = Array.from(new Set(chaves));
+      const itens = [];
+      unicas.forEach((k) => {
+        const lista = grupos.get(k);
+        if (lista) itens.push(...lista);
+      });
+      // Ordena pela posição original no cache (o filtro antigo preservava essa ordem).
+      itens.sort((a, b) => a.ordem - b.ordem);
+      return itens.map((i) => i.carga);
+    };
+    return { listar };
+  }
+
   function renderContainersTable() {
     if (!containersTableBody) return;
 
@@ -2978,13 +3143,18 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // C3/Tarefa 7: cargas ativas agrupadas por referência textual de contêiner.
+    // Antes, cada linha relia e reparseava o localStorage inteiro e filtrava todas as
+    // cargas — O(contêineres × cargas) com I/O de JSON por linha. Agora: um parse e
+    // um agrupamento por render, mantendo a ordem original das cargas em cada grupo.
+    const cargasAtivasPorContainer = agruparCargasAtivasPorContainer(
+      JSON.parse(localStorage.getItem('nexus_cargas_fluxo') || '[]')
+    );
+    // Índice de navios por referência/chave, uma vez por render (ver `navioAtualDoContainer`).
+    const naviosPorChave = indexarNaviosPorChave(naviosList);
+
     containersTableBody.innerHTML = containersList.map(c => {
-      // C3: Busca cargas vinculadas a este contêiner.
-      // Tarefa 7: status terminal (ENTREGUE/CANCELADA/RECUSADA) não ocupa mais
-      // o contêiner — mesmo que um cache antigo ainda traga a referência
-      // textual, a carga entregue não pode aparecer como "dentro" dele.
-      const cargasFluxo = JSON.parse(localStorage.getItem('nexus_cargas_fluxo') || '[]');
-      const cargasDoCont = cargasFluxo.filter(crg => !['ENTREGUE', 'CANCELADA', 'RECUSADA'].includes(crg.status) && crg.container && (crg.container.toLowerCase() === c.identificacao.toLowerCase() || crg.container.toLowerCase() === c.id.toLowerCase()));
+      const cargasDoCont = cargasAtivasPorContainer.listar(c);
 
       let cargasVinculadasHtml = '<span class="text-slate-600 italic text-[11px]">Nenhuma carga</span>';
       if (cargasDoCont.length > 0) {
@@ -2994,7 +3164,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const manutDisplay = c.dataManut || 'Sem Manutenção';
-      const navioMatch = navioAtualDoContainer(c);
+      const navioMatch = navioAtualDoContainer(c, naviosPorChave);
       if (navioMatch && navioMatch.nome) {
         c.navio = navioMatch.nome;
         if (!c.navio_id && navioMatch.id) c.navio_id = navioMatch.id;
@@ -3006,7 +3176,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Tarefa 10 (Correções): o botão de vincular fica DESATIVADO (com o
       // motivo no title/aria-label) quando o vínculo está travado pela regra A
       // (navio atual fora do porto) ou B (contêiner com navio e cargas ativas).
-      const bloqueioVinculo = motivoBloqueioVinculoContainer(c);
+      const bloqueioVinculo = motivoBloqueioVinculoContainer(c, naviosPorChave);
       const botaoVincularHtml = bloqueioVinculo
         ? `<button type="button" id="btnVincularContainer-${esc(c.identificacao)}" data-vinculo-bloqueado="true" disabled aria-disabled="true" title="${esc(bloqueioVinculo.mensagem)}" aria-label="${esc(bloqueioVinculo.mensagem)}" class="px-2 py-1 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold flex items-center gap-1 cursor-not-allowed opacity-70"><span>Vincular</span></button>`
         : `<button type="button" id="btnVincularContainer-${esc(c.identificacao)}" data-vinculo-bloqueado="false" onclick="window.vincularContainerANavio(${jsArg(c.identificacao)})" class="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-link text-[13px]" data-icon="link" aria-hidden="true"></span><span>Vincular</span></button>`;
