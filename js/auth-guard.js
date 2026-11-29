@@ -115,7 +115,9 @@
     'delegacao.html': ['SUPERVISOR_GERENTE_OPERACOES', 'DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', 'CONSELHO_ADMINISTRACAO'],
     'tecnico_portos.html': ['TECNICO_PORTOS', 'DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', 'CONSELHO_ADMINISTRACAO'],
     'seguranca.html': ['SUPERVISOR_GERENTE_OPERACOES', 'DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', 'CONSELHO_ADMINISTRACAO'],
-    'relatorios.html': ['CONFERENTE_CARGA', 'SUPERVISOR_GERENTE_OPERACOES', 'INSPETOR', 'DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', 'CONSELHO_ADMINISTRACAO']
+    'relatorios.html': ['CONFERENTE_CARGA', 'SUPERVISOR_GERENTE_OPERACOES', 'INSPETOR', 'DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', 'CONSELHO_ADMINISTRACAO'],
+    // A exportação integral é exclusiva dos dois cargos de diretor (não do Conselho).
+    'exportacoes.html': ['DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE']
   };
 
   // A elevação operacional não deve apagar a condição de substituto.
@@ -228,11 +230,16 @@
         return null;
       }
 
+      const pageName = window.location.pathname.split('/').pop() || 'dashboard.html';
       if (ehPerfilEspectador(session)) {
+        // A sessão demonstrativa não deve abrir a tela de dados integrais.
+        if (pageName === 'exportacoes.html') {
+          window.location.href = 'dashboard.html';
+          return null;
+        }
         return session;
       }
 
-      const pageName = window.location.pathname.split('/').pop() || 'dashboard.html';
       if (pageName === 'delegacao.html' && perfilSubstituto(session)) {
         window.location.href = 'dashboard.html';
         return null;
@@ -267,7 +274,7 @@
     canAccessPage: function (pageName) {
       const session = this.getSession();
       if (!session || !session.cargo) return false;
-      if (ehPerfilEspectador(session)) return true;
+      if (ehPerfilEspectador(session)) return pageName !== 'exportacoes.html';
       if (pageName === 'delegacao.html' && perfilSubstituto(session)) return false;
       if (session.cargo === 'ESTIVADOR') {
         return ['dashboard.html', 'embarcacoes.html', 'manutencao.html', 'cargas.html', 'scanner.html'].includes(pageName);

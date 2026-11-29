@@ -15,6 +15,7 @@ NexusPort é uma plataforma web para gestão operacional de fluxos de cargas, na
 - **Fluxo Core de Cargas & Pátio:** Agendamento, recebimento, checklist de avarias, armazenamento em baia, vinculação e trânsito.
 - **QR Code & Etiquetas:** Geração de QR Code com canvas em tempo real, download de etiqueta A4/PDF 10x10cm e scanner via câmera/simulação.
 - **Dashboards & Relatórios:** KPIs em tempo real, busca operacional com 5 filtros e emissão de relatório PDF A4 com logotipo.
+- **Exportação de dados:** diretores com conta Supabase Auth autorizada podem gerar CSVs integrais por tabela no servidor e salvá-los em um bucket privado.
 - **Gráficos por Camada de Visão (Chart.js):** Painéis gráficos recortados por cargo (Visão Própria, Visão Operacional e Visão Estratégica).
 - **Auditoria, Trail & Delegação:** Trilha imutável de decisões críticas com anexação de retificações e gestão de substituto ativo.
 - **Localização & Tempos:** Posicionamento GPS dos navios, classificação automática de status e cálculo de ETA.
@@ -225,6 +226,34 @@ O NexusPort disponibiliza ferramentas seguras para agentes de IA via padrão Web
 - **Cache:** bucket privado `relatorios-pdf`. O nome do arquivo é o SHA-256 do conteúdo, então dados iguais reaproveitam o PDF.
 - **Implantação:** `supabase db push` (migrações `20261009010000` e `20261009020000`) e `supabase functions deploy relatorio-pdf --no-verify-jwt`.
 - **Testes:** `npm run test:relatorio-pdf`.
+
+---
+
+## 📊 Exportação integral em CSV para diretores
+
+- **Tela:** `exportacoes.html` → menu **Exportar dados**. Os cargos `DIRETOR_OPERACOES_LOGISTICA` e `DIRETOR_PRESIDENTE_SUPERINTENDENTE` podem abrir a tela; Conselho, demais cargos e o perfil Espectador não podem. O botão individual gera e baixa um CSV; **Gerar todos os CSVs** gera um arquivo por tabela, para download individual no histórico. O processamento é inteiramente na Edge Function e no Postgres, sem dados montados pelo navegador.
+- **Abrangência:** todas as tabelas físicas atuais e futuras do schema `public`, com todas as colunas e linhas, inclusive pessoas, auditoria e configurações. As tabelas internas de autorização e histórico de exportações ficam fora; schemas internos do Supabase, como `auth` e `storage`, e arquivos de outros buckets não fazem parte da exportação. CSV de tabela vazia contém cabeçalho. Tabelas com chave primária usam paginação por cursor; tabelas sem chave usam offset. A exportação consulta dados em tempo real e **não é um backup transacional**: mudanças durante a geração ainda podem alterar o resultado.
+- **Formato e segurança:** UTF-8 com BOM, ponto e vírgula, aspas duplicadas e quebras de linha preservadas; valores numéricos de precisão arbitrária são convertidos no Postgres sem passar por `Number`. Células textuais que poderiam ser fórmulas de planilha recebem um apóstrofo de proteção; número negativo não é alterado. Ao importar códigos ou números muito longos em planilhas, escolha o tipo texto para evitar arredondamento automático. Os arquivos podem conter CPF, códigos de acesso e configurações sensíveis. Cada CSV tem limite de 40 MiB; se a leitura, o limite ou o upload falharem, nenhum CSV parcial é oferecido.
+- **Armazenamento:** bucket `exportacoes-csv` privado, com policy restritiva para `anon`/`authenticated`. A função usa service role apenas no servidor. Não são criadas URLs públicas ou assinadas: o próprio servidor confere a autorização a cada geração, download, listagem e exclusão. Cada diretor acessa apenas o histórico da própria conta; a tela mostra os últimos 100 arquivos. Os arquivos ficam armazenados até serem excluídos pela tela ou por um administrador. Uma eventual falha de rede entre upload e gravação do histórico pode deixar um objeto órfão privado, que um administrador deve remover no Storage.
+- **Autorização:** o cookie operacional é editável e os códigos individuais são acessíveis pelas políticas legadas. Portanto, a tela exige uma segunda autenticação com e-mail/senha de uma conta **Supabase Auth confirmada e vinculada manualmente** a um diretor ativo. O token fica apenas na memória da tela e é validado por `auth.getUser` em cada chamada. A associação fica na tabela protegida `nexus_exportacao_diretores`, sem acesso para `anon`/`authenticated`; não é criada automaticamente por e-mail. Ao desativar ou destituir um diretor, um trigger revoga a associação, que não é restaurada automaticamente.
+- **Limitação de segurança legada:** esta funcionalidade protege o novo endpoint e seus arquivos, mas não corrige as políticas existentes de acesso amplo a tabelas como `funcionarios`. Enquanto essas políticas permanecerem, dados originais ainda poderão ser acessados por outras APIs do projeto; para proteger todo o sistema, é necessária uma migração geral de autenticação e RLS.
+
+### Implantação e liberação de uma conta
+
+1. Aplique `supabase/migrations/20261128000000_exportacoes_csv.sql` no projeto correto (por exemplo, pelo SQL Editor do Supabase). Se usar `supabase db push`, confira **todas** as migrações pendentes antes, pois o comando aplica todas elas, não apenas esta.
+2. Publique a função com `supabase functions deploy exportacao-csv --no-verify-jwt`. O preflight não envia JWT; apesar dessa opção do gateway, o handler valida explicitamente o token no Supabase Auth e a autorização no banco. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` são variáveis de ambiente do servidor, nunca do navegador.
+3. Em **Authentication → Users**, crie ou utilize uma conta do diretor, com e-mail confirmado e senha própria. Um administrador deve conferir a identidade e associar explicitamente o UUID dessa conta ao UUID do funcionário diretor ativo, pelo SQL Editor (substitua os valores pelos UUIDs reais, sem publicar senhas):
+
+   ```sql
+   insert into public.nexus_exportacao_diretores (auth_user_id, funcionario_id)
+   values ('UUID_DA_CONTA_AUTH'::uuid, 'UUID_DO_FUNCIONARIO_DIRETOR'::uuid)
+   on conflict (auth_user_id) do update set funcionario_id = excluded.funcionario_id;
+   ```
+
+   Cada funcionário pode ter apenas uma conta vinculada. Para revogar manualmente, um administrador pode excluir a linha correspondente dessa tabela; a desativação, a destituição ou a exclusão do funcionário também revogam o vínculo. Se uma conta Auth for excluída, os arquivos anteriores permanecem privados e um administrador deve decidir sua retenção no Storage.
+4. Publique a versão atualizada do site. O diretor entra no sistema, abre **Exportar dados** e confirma a conta de direção. Não existe fallback offline para esta operação.
+
+**Teste local:** `npm run test:exportacoes` executa a migration real em PostgreSQL/PGlite, testa RLS, políticas de Storage, vínculo e revogação, mais o handler e a tela em jsdom.
 
 ---
 
