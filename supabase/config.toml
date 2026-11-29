@@ -20,8 +20,8 @@ verify_jwt = false
 [functions.relatorio-pdf]
 verify_jwt = false
 
-# exportacao-csv: o preflight não envia JWT; o handler valida o JWT com
-# Supabase Auth e exige vínculo protegido com diretor ativo em cada operação.
+# exportacao-csv: usa a sessão operacional existente, sem Supabase Auth.
+# O handler consulta o código individual e exige funcionário diretor ativo.
 [functions.exportacao-csv]
 verify_jwt = false
 

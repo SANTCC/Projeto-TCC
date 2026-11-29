@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="description" content="Exportação segura das tabelas do NexusPort para diretores." />
+  <meta name="description" content="Exportação das tabelas do NexusPort em CSV." />
   <title>NexusPort — Exportar dados</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon" />
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -15,7 +15,17 @@
   <script src="js/asset-loader.js"></script>
   <script src="js/session-cookies.js"></script>
   <script src="js/auth-guard.js"></script>
-  <script>window.currentUserSession = NexusAuth.requireAuth();</script>
+  <script>
+    (function () {
+      var diretores = ['DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE'];
+      var sessao = NexusAuth.requireAuth(diretores);
+      if (sessao && (!diretores.includes(sessao.cargo) || NexusAuth.isReadOnly(sessao))) {
+        window.location.href = 'dashboard.html';
+        sessao = null;
+      }
+      window.currentUserSession = sessao;
+    })();
+  </script>
   <script src="js/vision-layer.js"></script>
   <script src="js/auditoria.js"></script>
   <script src="js/layout.js"></script>
@@ -45,102 +55,36 @@
 
         <div id="exportStatus" class="hidden rounded-xl border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
-        <section id="exportLoginPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
-            <div class="flex items-start gap-3">
-              <span class="material-symbols-outlined fa-solid fa-shield-halved text-[24px] text-nexus-500 dark:text-indigo-300" data-icon="shield" aria-hidden="true"></span>
-              <div>
-                <h2 class="font-display text-base font-bold text-nexus-900 dark:text-white">Confirme seu acesso de direção</h2>
-                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">Por segurança, a exportação integral exige uma conta de direção autorizada no Supabase, além do login operacional.</p>
+        <section id="exportContent" class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-nexus-border dark:border-nexus-dark-border pb-5">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined fa-solid fa-table text-[22px] text-nexus-500 dark:text-indigo-300" data-icon="table_chart" aria-hidden="true"></span>
+                <h2 class="font-display text-base font-bold text-nexus-900 dark:text-white">Tabelas disponíveis</h2>
               </div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Escolha uma tabela para baixar todos os seus registros em CSV.</p>
             </div>
-            <form id="exportLoginForm" class="mt-5 flex flex-col gap-4" autocomplete="on">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="flex flex-col gap-1.5">
-                  <label for="exportEmail" class="text-xs font-bold text-slate-700 dark:text-slate-300">E-mail da conta de direção</label>
-                  <input id="exportEmail" type="email" autocomplete="username" required class="w-full px-3 py-3 rounded-xl border border-nexus-border dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-nexus-900 dark:text-white" placeholder="seu.email@exemplo.com" />
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <label for="exportPassword" class="text-xs font-bold text-slate-700 dark:text-slate-300">Senha</label>
-                  <input id="exportPassword" type="password" autocomplete="current-password" required class="w-full px-3 py-3 rounded-xl border border-nexus-border dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-nexus-900 dark:text-white" placeholder="Sua senha do Supabase" />
-                </div>
-              </div>
-              <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-                <button id="exportLoginButton" type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-nexus-500 hover:bg-nexus-900 text-white text-sm font-bold transition-colors">Confirmar acesso</button>
-                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Não possui acesso? Solicite ao administrador a vinculação da sua conta.</p>
-              </div>
-            </form>
+            <button id="exportRefreshButton" type="button" class="min-h-[44px] px-4 py-2 rounded-xl border border-nexus-border dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition-colors">Atualizar tabelas</button>
           </div>
-          <div class="bg-slate-50 dark:bg-slate-800/60 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border">
-            <h2 class="font-display text-sm font-bold text-nexus-900 dark:text-white">Como funciona</h2>
-            <ol class="mt-4 flex flex-col gap-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              <li class="flex gap-3"><span class="font-mono font-bold text-nexus-500 dark:text-indigo-300">01</span><span>Confirme sua conta de direção autorizada.</span></li>
-              <li class="flex gap-3"><span class="font-mono font-bold text-nexus-500 dark:text-indigo-300">02</span><span>Escolha uma tabela ou gere todos os arquivos.</span></li>
-              <li class="flex gap-3"><span class="font-mono font-bold text-nexus-500 dark:text-indigo-300">03</span><span>Baixe ou exclua seus arquivos salvos no armazenamento privado.</span></li>
-            </ol>
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 py-4">
+            <div class="flex flex-col gap-1.5 w-full sm:max-w-xs">
+              <label for="exportSearch" class="text-xs font-bold text-slate-700 dark:text-slate-300">Buscar tabela</label>
+              <input id="exportSearch" type="search" placeholder="Ex.: navios, berços, cargas..." class="w-full px-3 py-2.5 rounded-xl border border-nexus-border dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-nexus-900 dark:text-white" />
+            </div>
+            <p id="exportTableCount" class="text-xs font-mono text-slate-600 dark:text-slate-400" aria-live="polite"></p>
           </div>
+          <div id="exportTables" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+          <p id="exportNoTables" class="hidden py-6 text-center text-sm text-slate-600 dark:text-slate-400">Nenhuma tabela encontrada.</p>
         </section>
-
-        <div id="exportContent" class="hidden flex flex-col gap-6">
-          <section class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
-                  <span class="material-symbols-outlined fa-solid fa-circle-check text-[18px]" data-icon="check_circle" aria-hidden="true"></span>
-                  <span>Conta de direção verificada</span>
-                </div>
-                <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Sua autorização é conferida no servidor a cada operação.</p>
-              </div>
-              <button id="exportLogoutButton" type="button" class="min-h-[44px] px-4 py-2 rounded-xl border border-nexus-border dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition-colors">Encerrar acesso à exportação</button>
-            </div>
-          </section>
-
-          <section class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-nexus-border dark:border-nexus-dark-border pb-5">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="material-symbols-outlined fa-solid fa-table text-[22px] text-nexus-500 dark:text-indigo-300" data-icon="table_chart" aria-hidden="true"></span>
-                  <h2 class="font-display text-base font-bold text-nexus-900 dark:text-white">Tabelas disponíveis</h2>
-                </div>
-                <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Um CSV por tabela, com todas as colunas e registros disponíveis no banco.</p>
-              </div>
-              <button id="exportAllButton" type="button" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-nexus-500 hover:bg-nexus-900 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2">
-                <span class="material-symbols-outlined fa-solid fa-download text-[18px]" data-icon="download" aria-hidden="true"></span>
-                <span>Gerar todos os CSVs</span>
-              </button>
-            </div>
-            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 py-4">
-              <div class="flex flex-col gap-1.5 w-full sm:max-w-xs">
-                <label for="exportSearch" class="text-xs font-bold text-slate-700 dark:text-slate-300">Buscar tabela</label>
-                <input id="exportSearch" type="search" placeholder="Ex.: navios, berços, cargas..." class="w-full px-3 py-2.5 rounded-xl border border-nexus-border dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-nexus-900 dark:text-white" />
-              </div>
-              <p id="exportTableCount" class="text-xs font-mono text-slate-600 dark:text-slate-400" aria-live="polite"></p>
-            </div>
-            <div id="exportTables" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
-            <p id="exportNoTables" class="hidden py-6 text-center text-sm text-slate-600 dark:text-slate-400">Nenhuma tabela encontrada.</p>
-          </section>
-
-          <section class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-nexus-border dark:border-nexus-dark-border shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-nexus-border dark:border-nexus-dark-border pb-4">
-              <div>
-                <h2 class="font-display text-base font-bold text-nexus-900 dark:text-white">Seus arquivos salvos</h2>
-                <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Últimas 100 exportações desta conta. Os arquivos permanecem salvos até serem excluídos.</p>
-              </div>
-              <button id="exportRefreshButton" type="button" class="min-h-[44px] px-4 py-2 rounded-xl border border-nexus-border dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition-colors">Atualizar histórico</button>
-            </div>
-            <div id="exportHistory" class="divide-y divide-nexus-border dark:divide-slate-800"></div>
-            <p id="exportHistoryEmpty" class="py-8 text-center text-sm text-slate-600 dark:text-slate-400">Nenhum arquivo gerado por esta conta ainda.</p>
-          </section>
-        </div>
 
         <section class="flex items-start gap-3 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-4">
           <span class="material-symbols-outlined fa-solid fa-triangle-exclamation text-[20px] text-amber-700 dark:text-amber-400" data-icon="warning" aria-hidden="true"></span>
           <div>
             <h2 class="text-xs font-bold text-amber-900 dark:text-amber-200">Dados confidenciais</h2>
-            <p class="text-xs leading-relaxed text-amber-900 dark:text-amber-200 mt-1">As tabelas podem conter dados pessoais, códigos de acesso e configurações sensíveis. Armazene os downloads com cuidado e exclua os arquivos quando não forem mais necessários.</p>
+            <p class="text-xs leading-relaxed text-amber-900 dark:text-amber-200 mt-1">As tabelas podem conter dados pessoais, códigos de acesso e configurações sensíveis. Guarde os downloads em local seguro.</p>
           </div>
         </section>
-        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">CSV em UTF-8, separado por ponto e vírgula, com limite de 40 MB por arquivo. Textos que parecem fórmulas recebem proteção para planilhas. Os dados podem mudar durante a geração; os arquivos não substituem um backup transacional. Dados internos do Supabase Auth e objetos de Storage não estão incluídos.</p>
+        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">CSV em UTF-8, separado por ponto e vírgula, com limite de 40 MiB por arquivo. Textos que parecem fórmulas recebem proteção para planilhas. Os dados podem mudar durante a geração; os arquivos não substituem um backup transacional. Dados internos do Supabase Auth e objetos de Storage não estão incluídos.</p>
       </div>
     </main>
   </div>
@@ -157,8 +101,6 @@
   <script src="js/haptics.js"></script>
   <script src="js/panic-realtime.js"></script>
   <script src="js/pages/exportacoes.js"></script>
-  <!-- Tradução em Libras, carregada apenas quando solicitada. -->
-  <button id="ativarVLibrasExportacao" type="button" class="fixed bottom-4 right-4 z-30 px-3 py-2 rounded-xl bg-nexus-500 text-white text-xs font-bold shadow-lg">Ativar Libras</button>
   <div vw class="enabled"><div vw-access-button class="active"></div><div vw-plugin-wrapper><div class="vw-plugin-top-wrapper"></div></div></div>
   <script>
     (function () {
@@ -173,9 +115,10 @@
           if (window.VLibras && window.VLibras.Widget) new window.VLibras.Widget('https://vlibras.gov.br/app');
         };
         document.body.appendChild(script);
-        document.getElementById('ativarVLibrasExportacao').classList.add('hidden');
       }
-      document.getElementById('ativarVLibrasExportacao').addEventListener('click', carregar);
+      ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function (evento) {
+        window.addEventListener(evento, carregar, { once: true, passive: true });
+      });
       window.nexusCarregarVLibras = carregar;
     })();
   </script>

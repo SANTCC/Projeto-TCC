@@ -106,7 +106,7 @@
     "test:backlog-delegacao-nome": "node tests/test_backlog_delegacao_nome.js",
     "test:backlog-substituto-delegacao": "node tests/test_backlog_substituto_delegacao.js",
     "test:vinculo-container-travas": "node tests/test_vinculo_container_navio_travas.js",
-    "test:exportacoes": "node tests/test_exportacoes_sql.js && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/test_exportacoes_csv.js && node tests/test_exportacoes_tela.js"
+    "test:exportacoes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/test_exportacoes_sql.js && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/test_exportacoes_csv.js && node tests/test_exportacoes_tela.js"
   },
   "keywords": [
     "nexusport",

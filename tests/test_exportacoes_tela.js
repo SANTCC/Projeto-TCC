@@ -1,48 +1,68 @@
 #!/usr/bin/env node
-/** Integração da página real em jsdom: navegação, autenticação e ações. */
+/** Integração da página real em jsdom: menu, sessão existente, busca e download. */
 const assert = require('node:assert/strict');
 const H = require('./webmcp-harness');
 
-const base = ['js/security.js', 'js/session-cookies.js', 'js/auth-guard.js', 'js/layout.js'];
-const ID1 = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001';
-const ID2 = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002';
+const base = ['js/security.js', 'js/session-cookies.js', 'js/auth-guard.js'];
+const html = H.read('exportacoes.html');
+const guarda = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
+  .map(m => m[1]).find(s => s.includes('NexusAuth.requireAuth(diretores)'));
+assert(guarda, 'a página deve verificar seu próprio acesso sem mudar o guard geral');
+const carregarGuarda = (w) => w.eval(guarda);
 
 async function verificarMenus() {
   for (const [cargo, permitido, extra] of [
     ['DIRETOR_OPERACOES_LOGISTICA', true], ['DIRETOR_PRESIDENTE_SUPERINTENDENTE', true],
     ['SUPERVISOR_GERENTE_OPERACOES', false], ['INSPETOR', false], ['TECNICO_PORTOS', false],
     ['CONSELHO_ADMINISTRACAO', false], ['ESTIVADOR', false],
-    ['CONSELHO_ADMINISTRACAO', false, { matricula: 'MAT-1111', codigo_individual: 'MAT-1111', nome: 'Espectador', somente_leitura: true }]
+    ['DIRETOR_OPERACOES_LOGISTICA', false, { matricula: 'MAT-1111', codigo_individual: 'MAT-1111', nome: 'Espectador', somente_leitura: true }]
   ]) {
     const { w, erros } = H.criarJanela({
       url: 'https://nexusport.test/dashboard.html', html: H.htmlDaPagina('dashboard.html'),
-      session: H.sessao(cargo, extra), scripts: base
+      session: H.sessao(cargo, extra), scripts: [...base, 'js/layout.js']
     });
     try {
       await H.prontoDom(w);
-      assert.equal(w.NexusAuth.canAccessPage('exportacoes.html'), permitido, cargo);
       assert.equal(Boolean(w.document.querySelector('#appSidebar a[href="exportacoes.html"]')), permitido, cargo);
       assert.deepEqual(erros, []);
     } finally { w.close(); }
   }
-  for (const cargo of ['SUPERVISOR_GERENTE_OPERACOES', 'CONSELHO_ADMINISTRACAO', 'ESTIVADOR']) {
-    const { w } = H.criarJanela({ url: 'https://nexusport.test/exportacoes.html', session: H.sessao(cargo), scripts: base.slice(0, 3) });
-    try { assert.equal(w.NexusAuth.requireAuth(), null, `acesso direto negado para ${cargo}`); }
-    finally { w.close(); }
+}
+
+async function verificarAcessoDireto() {
+  for (const [cargo, extra] of [
+    ['SUPERVISOR_GERENTE_OPERACOES'], ['CONSELHO_ADMINISTRACAO'], ['ESTIVADOR'],
+    ['DIRETOR_OPERACOES_LOGISTICA', { codigo_individual: 'MAT-1111', nome: 'Espectador', somente_leitura: true }]
+  ]) {
+    let chamadas = 0;
+    const { w, erros } = H.criarJanela({
+      url: 'https://nexusport.test/exportacoes.html', html: H.htmlDaPagina('exportacoes.html'),
+      session: H.sessao(cargo, extra), native(w) { w.fetch = () => { chamadas++; }; },
+      scripts: [...base, carregarGuarda, 'js/pages/exportacoes.js']
+    });
+    try {
+      await H.prontoDom(w); await H.aguardar(10);
+      assert.equal(w.currentUserSession, null, `acesso direto negado para ${cargo}`);
+      assert.equal(chamadas, 0, 'não faz requisições após acesso negado');
+      assert(erros.every(e => e.includes('Not implemented: navigation')), 'apenas a navegação do jsdom pode falhar');
+    } finally { w.close(); }
   }
-  const { w } = H.criarJanela({ url: 'https://nexusport.test/exportacoes.html', session: H.sessao('CONSELHO_ADMINISTRACAO', { matricula: 'MAT-1111', codigo_individual: 'MAT-1111', nome: 'Espectador' }), scripts: base.slice(0, 3) });
-  try { assert.equal(w.NexusAuth.requireAuth(), null, 'espectador não pode abrir a tela'); } finally { w.close(); }
+  let chamadas = 0;
+  const { w } = H.criarJanela({
+    url: 'https://nexusport.test/exportacoes.html', html: H.htmlDaPagina('exportacoes.html'),
+    native(w) { w.fetch = () => { chamadas++; }; },
+    scripts: [...base, carregarGuarda, 'js/pages/exportacoes.js']
+  });
+  try { await H.prontoDom(w); assert.equal(w.currentUserSession, null); assert.equal(chamadas, 0); }
+  finally { w.close(); }
 }
 
 async function verificarTela() {
   const chamadas = [];
   const downloads = [];
-  const autent = { opcoes: null, logins: [], encerramentos: 0 };
-  let expirado = false;
   let falhaBerco = false;
-  let contador = 0;
-  let arquivos = [];
-  const catalogo = [
+  let recusado = false;
+  let catalogo = [
     { tabela: 'navios', colunas: 4 },
     { tabela: 'bercos', colunas: 2 },
     { tabela: '<img src=x onerror=alert(1)>', colunas: 1 }
@@ -53,57 +73,39 @@ async function verificarTela() {
     session: H.sessao('DIRETOR_OPERACOES_LOGISTICA'),
     native(w) {
       w.NEXUS_CONFIG = { SUPABASE_URL: 'https://projeto.supabase.co', SUPABASE_ANON_KEY: 'chave-publica' };
-      w.supabase = { createClient(_url, _chave, opcoes) {
-        autent.opcoes = opcoes;
-        return { auth: {
-          async signInWithPassword(credenciais) { autent.logins.push(credenciais); return { data: { session: { access_token: 'token-diretor' } }, error: null }; },
-          async signOut() { autent.encerramentos++; return { error: null }; }
-        } };
-      } };
+      w.supabase = { createClient() { throw new Error('não deve criar outro cliente de login'); } };
       w.fetch = async (url, opcoes) => {
         const corpo = JSON.parse(opcoes.body);
         chamadas.push({ url, corpo, opcoes });
-        if (expirado) return json({ erro: 'Sessão expirada.' }, 401);
+        if (recusado) return json({ erro: 'Acesso recusado pelo servidor.' }, 403);
         if (corpo.acao === 'catalogo') return json({ tabelas: catalogo });
-        if (corpo.acao === 'historico') return json({ arquivos: arquivos.slice().reverse() });
         if (corpo.acao === 'gerar') {
           if (falhaBerco && corpo.tabela === 'bercos') return json({ erro: 'Falha ao salvar.' }, 503);
-          const arquivo = { id: ++contador === 1 ? ID1 : ID2, tabela: corpo.tabela, nome_arquivo: 'teste.csv', registros: 2, tamanho_bytes: 42, criado_em: '2026-11-28T12:00:00Z' };
-          arquivos.push(arquivo);
-          return json({ arquivo }, 201);
+          return new Response('\ufeffid;nome\r\n1;Navio\r\n', { status: 200, headers: {
+            'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="navios_2026.csv"'
+          } });
         }
-        if (corpo.acao === 'baixar') return new Response('\ufeffid;nome\r\n1;Navio\r\n', { status: 200, headers: { 'Content-Type': 'text/csv' } });
-        if (corpo.acao === 'excluir') { arquivos = arquivos.filter(a => a.id !== corpo.id); return json({ ok: true }); }
         throw new Error('ação não esperada: ' + corpo.acao);
       };
       w.URL.createObjectURL = () => 'blob:https://nexusport.test/teste';
       w.URL.revokeObjectURL = () => {};
       w.HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push(this.download); };
     },
-    scripts: [...base, 'js/pages/exportacoes.js']
+    scripts: [...base, carregarGuarda, 'js/layout.js', 'js/pages/exportacoes.js']
   });
   try {
-    await H.prontoDom(w);
-    w.nexusConfirm = async () => true;
+    await H.prontoDom(w); await H.aguardar(20);
     const d = w.document;
-    assert(d.getElementById('exportContent').classList.contains('hidden'));
-    assert.equal(chamadas.length, 0, 'sem consultas antes da confirmação segura');
-    assert.equal(autent.opcoes.auth.persistSession, false);
-    assert.equal(autent.opcoes.auth.autoRefreshToken, false);
-    d.getElementById('exportEmail').value = 'diretora@exemplo.test';
-    d.getElementById('exportPassword').value = 'senha-de-teste';
-    d.getElementById('exportLoginForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-    await H.aguardar(40);
-    assert.equal(autent.logins.length, 1);
-    assert.equal(d.getElementById('exportPassword').value, '', 'senha apagada após uso');
-    assert(!d.getElementById('exportContent').classList.contains('hidden'));
-    assert.equal(d.querySelectorAll('#exportTables article').length, 3);
+    assert(w.currentUserSession, 'usa a sessão de diretor já estabelecida');
+    assert.equal(d.querySelector('input[type="password"]'), null, 'não há login adicional');
+    assert.equal(d.getElementById('exportLoginPanel'), null);
+    assert.equal(d.querySelectorAll('#exportTables article').length, 3, 'carrega o catálogo automaticamente');
     assert.equal(d.querySelector('#exportTables img'), null, 'nome de tabela malicioso é texto, não HTML');
     assert(d.getElementById('exportTables').textContent.includes('<img src=x'));
     assert(chamadas.every(c => c.url === 'https://projeto.supabase.co/functions/v1/exportacao-csv'));
-    assert(chamadas.every(c => c.opcoes.headers.Authorization === 'Bearer token-diretor'));
-    assert(chamadas.every(c => !c.opcoes.body.includes('senha-de-teste') && !c.opcoes.body.includes('codigo_individual')));
-    assert(!JSON.stringify(w.localStorage).includes('token-diretor'));
+    assert(chamadas.every(c => c.opcoes.headers.Authorization === 'Bearer chave-publica'));
+    assert(chamadas.every(c => c.corpo.codigo_individual === 'NX-9001-SP'));
+    assert(chamadas.every(c => !('cargo' in c.corpo)), 'o cargo é consultado no servidor, não enviado pela tela');
 
     const buscar = d.getElementById('exportSearch');
     buscar.value = 'bercos'; buscar.dispatchEvent(new w.Event('input'));
@@ -113,38 +115,45 @@ async function verificarTela() {
     assert(d.getElementById('exportTables').textContent.includes('Embarcações'));
     buscar.value = 'navios'; buscar.dispatchEvent(new w.Event('input'));
     d.querySelector('#exportTables button').click();
-    await H.aguardar(50);
+    await H.aguardar(25);
     assert.equal(chamadas.filter(c => c.corpo.acao === 'gerar')[0].corpo.tabela, 'navios');
-    assert.equal(chamadas.filter(c => c.corpo.acao === 'baixar').length, 1);
-    assert.deepEqual(downloads, ['teste.csv']);
-    assert(d.getElementById('exportStatus').textContent.includes('salvo e baixado'));
-    assert.equal(d.querySelectorAll('#exportHistory [data-export-action="baixar"]').length, 1);
+    assert.deepEqual(downloads, ['navios_2026.csv']);
+    assert.match(d.getElementById('exportStatus').textContent, /salvo.*Download iniciado/);
+    assert.equal(d.getElementById('exportContent').getAttribute('aria-busy'), 'false');
 
     falhaBerco = true;
-    d.getElementById('exportAllButton').click();
-    await H.aguardar(50);
-    assert(d.getElementById('exportStatus').textContent.includes('2 de 3 CSVs foram salvos'));
-    assert(d.getElementById('exportStatus').textContent.includes('Berços'));
-    assert.equal(chamadas.filter(c => c.corpo.acao === 'gerar').length, 4, 'gerar todos cobre o catálogo completo, mesmo com filtro');
-    assert.equal(downloads.length, 1, 'geração em lote não dispara múltiplos downloads involuntários');
+    buscar.value = 'bercos'; buscar.dispatchEvent(new w.Event('input'));
+    d.querySelector('#exportTables button').click(); await H.aguardar(25);
+    assert.equal(d.getElementById('exportStatus').textContent, 'Falha ao salvar.');
+    assert.equal(downloads.length, 1, 'erro não inicia download');
+    buscar.value = 'não existe'; buscar.dispatchEvent(new w.Event('input'));
+    assert(!d.getElementById('exportNoTables').classList.contains('hidden'));
 
-    const excluir = d.querySelector('#exportHistory [data-export-action="excluir"]');
-    excluir.click(); await H.aguardar(40);
-    assert(chamadas.some(c => c.corpo.acao === 'excluir'));
-    assert(d.getElementById('exportStatus').textContent.includes('excluído'));
+    recusado = true;
+    d.getElementById('exportRefreshButton').click(); await H.aguardar(25);
+    assert.equal(d.getElementById('exportStatus').textContent, 'Acesso recusado pelo servidor.');
+    assert(w.NexusAuth.getSession(), 'erro da função não altera nem encerra a sessão existente');
+    recusado = false; catalogo = [];
+    buscar.value = ''; buscar.dispatchEvent(new w.Event('input'));
+    d.getElementById('exportRefreshButton').click(); await H.aguardar(25);
+    assert.equal(d.querySelectorAll('#exportTables article').length, 0);
+    assert(!d.getElementById('exportNoTables').classList.contains('hidden'));
 
-    expirado = true;
-    d.getElementById('exportRefreshButton').click(); await H.aguardar(40);
-    assert(d.getElementById('exportContent').classList.contains('hidden'));
-    assert(!d.getElementById('exportLoginPanel').classList.contains('hidden'));
-    assert(d.getElementById('exportStatus').textContent.includes('Sessão expirada'));
-    assert(autent.encerramentos >= 1);
+    w.NexusSessionCookies.limparSessao();
+    const chamadasAntes = chamadas.length;
+    d.getElementById('exportRefreshButton').click(); await H.aguardar(25);
+    assert.match(d.getElementById('exportStatus').textContent, /Sessão de diretor indisponível/);
+    assert.equal(chamadas.length, chamadasAntes, 'cookie removido impede nova chamada');
     assert.deepEqual(erros, []);
   } finally { w.close(); }
 }
 
 (async () => {
+  const codigoTela = H.read('js/pages/exportacoes.js');
+  assert(!/signInWithPassword|signOut|auth\.getUser|createClient/.test(codigoTela), 'tela não cria autenticação adicional');
+  assert(!/exportLoginForm|exportPassword/.test(html));
   await verificarMenus();
+  await verificarAcessoDireto();
   await verificarTela();
-  console.log('✅ Tela CSV: menu e rota exclusivos, sessão isolada, autenticação, busca, download, lote, exclusão e XSS.');
+  console.log('✅ Tela CSV: menu e rota de diretor, sessão existente, busca, download e XSS.');
 })().catch(erro => { console.error(erro); process.exitCode = 1; });

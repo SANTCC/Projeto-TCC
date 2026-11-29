@@ -94,7 +94,7 @@
       // usuário no Painel Geral (ver bloco do menu oculto no topo do arquivo)
       { id: 'seguranca.html', label: 'Auditoria de Login', icon: 'shield_lock', href: 'seguranca.html', visible: () => (isDiretor || isSupervisor) && auditoriaLiberada() },
       { id: 'relatorios.html', label: 'Relatórios & PDF', icon: 'assessment', href: 'relatorios.html', visible: () => isDiretor || isSupervisor || isInspetor || isConferente },
-      { id: 'exportacoes.html', label: 'Exportar dados', icon: 'table_chart', href: 'exportacoes.html', visible: () => ['DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE'].includes(session.cargo) && !!window.NexusAuth && typeof NexusAuth.canAccessPage === 'function' && NexusAuth.canAccessPage('exportacoes.html') }
+      { id: 'exportacoes.html', label: 'Exportar dados', icon: 'table_chart', href: 'exportacoes.html', visible: () => ['DIRETOR_OPERACOES_LOGISTICA', 'DIRETOR_PRESIDENTE_SUPERINTENDENTE'].includes(session.cargo) && !(window.NexusAuth && typeof NexusAuth.isReadOnly === 'function' && NexusAuth.isReadOnly(session)) }
     ];
 
     // Montagem prévia dos itens de menu (cada interpolação é codificada aqui).

@@ -1,15 +1,8 @@
 #!/usr/bin/env node
-/** Handler real da Edge Function: autenticação, paginação, CSV, Storage e erros. */
+/** Handler real da Edge Function: sessão existente, paginação, CSV e Storage. */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-
-const UID1 = '10000000-0000-4000-8000-000000000001';
-const UID2 = '10000000-0000-4000-8000-000000000002';
-const UID3 = '10000000-0000-4000-8000-000000000003';
-const UID4 = '10000000-0000-4000-8000-000000000004';
-const UID5 = '10000000-0000-4000-8000-000000000005';
-const UID6 = '10000000-0000-4000-8000-000000000006';
 
 function criarBackend() {
   const colunas = [
@@ -23,88 +16,50 @@ function criarBackend() {
   const estado = {
     catalogo: [
       { tabela: 'navios', colunas, chave: ['id'] },
-      { tabela: 'bercos', colunas: [{ nome: 'id', numerico: false }, { nome: 'nome', numerico: false }], chave: ['id'] }
+      { tabela: 'bercos', colunas: [{ nome: 'id', numerico: false }, { nome: 'nome', numerico: false }], chave: ['id'] },
+      { tabela: 'sem_chave', colunas: [{ nome: 'texto', numerico: false }], chave: [] }
     ],
-    tabelas: { navios, bercos: [] },
-    vinculos: [
-      { auth_user_id: UID1, funcionario_id: 'f1' }, { auth_user_id: UID2, funcionario_id: 'f2' },
-      { auth_user_id: UID3, funcionario_id: 'f3' }, { auth_user_id: UID4, funcionario_id: 'f4' },
-      { auth_user_id: UID5, funcionario_id: 'f5' }
-    ],
+    tabelas: { navios, bercos: [], sem_chave: [['um'], ['dois']] },
     funcionarios: [
-      { id: 'f1', cargo: 'DIRETOR_OPERACOES_LOGISTICA', ativo: true },
-      { id: 'f2', cargo: 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', ativo: true },
-      { id: 'f3', cargo: 'SUPERVISOR_GERENTE_OPERACOES', ativo: true },
-      { id: 'f4', cargo: 'CONSELHO_ADMINISTRACAO', ativo: true },
-      { id: 'f5', cargo: 'DIRETOR_OPERACOES_LOGISTICA', ativo: false }
+      { id: 'f1', codigo_individual: 'DIR-1', cargo: 'DIRETOR_OPERACOES_LOGISTICA', ativo: true },
+      { id: 'f2', codigo_individual: 'DIR-2', cargo: 'DIRETOR_PRESIDENTE_SUPERINTENDENTE', ativo: true },
+      { id: 'f3', codigo_individual: 'SUP', cargo: 'SUPERVISOR_GERENTE_OPERACOES', ativo: true },
+      { id: 'f4', codigo_individual: 'CONS', cargo: 'CONSELHO_ADMINISTRACAO', ativo: true },
+      { id: 'f5', codigo_individual: 'INATIVO', cargo: 'DIRETOR_OPERACOES_LOGISTICA', ativo: false }
     ],
-    usuarios: {
-      dir: { id: UID1, email_confirmed_at: '2026-01-01' },
-      dir2: { id: UID2, email_confirmed_at: '2026-01-01' },
-      supervisor: { id: UID3, email_confirmed_at: '2026-01-01' },
-      conselho: { id: UID4, email_confirmed_at: '2026-01-01' },
-      inativo: { id: UID5, email_confirmed_at: '2026-01-01' },
-      semVinculo: { id: UID6, email_confirmed_at: '2026-01-01' },
-      naoConfirmado: { id: UID1, email_confirmed_at: null },
-      banido: { id: UID1, email_confirmed_at: '2026-01-01', banned_until: '2999-01-01' },
-      anonimo: { id: UID1, email_confirmed_at: '2026-01-01', is_anonymous: true }
-    },
-    arquivos: new Map(), registros: [], paginas: [], validacoes: [], falhaUpload: false,
-    falhaRegistro: false, falhaPagina: false, falhaCatalogo: false, falhaRemocao: false
+    arquivos: new Map(), paginas: [], consultas: [], validacoes: [],
+    falhaFuncionario: false, falhaUpload: false, falhaPagina: false, falhaCatalogo: false
   };
-
-  function consulta(tabela) {
-    const filtros = [];
-    let modo = 'select';
-    let campos = '*';
-    let limite = Infinity;
-    const dados = () => tabela === 'funcionarios' ? estado.funcionarios
-      : tabela === 'nexus_exportacao_diretores' ? estado.vinculos
-        : tabela === 'nexus_exportacoes_csv' ? estado.registros : [];
-    const filtrados = () => dados().filter(item => filtros.every(([k, v]) => item[k] === v));
-    const projetar = (item) => {
-      if (campos === '*') return { ...item };
-      const saida = {};
-      campos.split(',').map(x => x.trim()).forEach(k => { saida[k] = item[k]; });
-      return saida;
-    };
-    const executar = () => {
-      if (modo === 'delete') {
-        const selecionados = filtrados();
-        estado.registros = estado.registros.filter(item => !selecionados.includes(item));
-        return { data: null, error: null };
-      }
-      const rows = filtrados().slice().reverse().slice(0, limite).map(projetar);
-      return { data: rows, error: null };
-    };
-    const q = {
-      select(c) { campos = c; return q; },
-      eq(k, v) { filtros.push([k, v]); return q; },
-      order() { return q; },
-      limit(n) { limite = n; return q; },
-      delete() { modo = 'delete'; return q; },
-      async maybeSingle() { return { data: filtrados()[0] ? projetar(filtrados()[0]) : null, error: null }; },
-      async insert(registro) {
-        if (estado.falhaRegistro) return { error: { message: 'detalhe interno não deve vazar' } };
-        estado.registros.push({ ...registro });
-        return { error: null };
-      },
-      then(resolve, rejeitar) { return Promise.resolve(executar()).then(resolve, rejeitar); }
-    };
-    return q;
-  }
   const admin = {
-    auth: { async getUser(token) {
-      estado.validacoes.push(token);
-      return estado.usuarios[token] ? { data: { user: estado.usuarios[token] }, error: null } : { data: { user: null }, error: { message: 'invalid' } };
-    } },
-    from: consulta,
+    // Nenhum método Auth está disponível: a função não deve exigir uma conta adicional.
+    from(tabela) {
+      estado.consultas.push(tabela);
+      assert.equal(tabela, 'funcionarios');
+      let codigo;
+      const q = {
+        select(campos) { assert.equal(campos, 'id, cargo, ativo'); return q; },
+        eq(campo, valor) { assert.equal(campo, 'codigo_individual'); codigo = valor; return q; },
+        async maybeSingle() {
+          estado.validacoes.push(codigo);
+          if (estado.falhaFuncionario) return { data: null, error: { message: 'detalhe interno' } };
+          const item = estado.funcionarios.find(f => f.codigo_individual === codigo);
+          return { data: item || null, error: null };
+        }
+      };
+      return q;
+    },
     async rpc(nome, args) {
-      if (nome === 'nexus_exportacao_csv_catalogo') return estado.falhaCatalogo ? { data: null, error: { message: 'indisponível' } } : { data: estado.catalogo, error: null };
+      if (nome === 'nexus_exportacao_csv_catalogo') {
+        return estado.falhaCatalogo ? { data: null, error: { message: 'indisponível' } } : { data: estado.catalogo, error: null };
+      }
       assert.equal(nome, 'nexus_exportacao_csv_pagina');
       estado.paginas.push({ ...args });
       if (estado.falhaPagina && args.p_offset >= estado.falhaPagina) return { data: null, error: { message: 'falha interna' } };
-      return { data: estado.tabelas[args.p_tabela].slice(args.p_offset, args.p_offset + args.p_limite), error: null };
+      const tabela = estado.catalogo.find(t => t.tabela === args.p_tabela);
+      assert.deepEqual(args.p_colunas, tabela.colunas.map(c => c.nome));
+      const dados = estado.tabelas[args.p_tabela];
+      const inicio = tabela.chave.length && args.p_cursor ? Number(args.p_cursor[0]) : args.p_offset;
+      return { data: dados.slice(inicio, inicio + args.p_limite), error: null };
     },
     storage: { from(bucket) {
       assert.equal(bucket, 'exportacoes-csv');
@@ -115,15 +70,6 @@ function criarBackend() {
           if (estado.falhaUpload) return { error: { message: 'falha privada' } };
           estado.arquivos.set(caminho, new Uint8Array(bytes));
           return { error: null };
-        },
-        async download(caminho) {
-          const bytes = estado.arquivos.get(caminho);
-          return bytes ? { data: new Blob([bytes]), error: null } : { data: null, error: { message: 'ausente' } };
-        },
-        async remove(caminhos) {
-          if (estado.falhaRemocao) return { error: { message: 'falha privada' } };
-          caminhos.forEach(c => estado.arquivos.delete(c));
-          return { error: null };
         }
       };
     } }
@@ -131,11 +77,10 @@ function criarBackend() {
   return { estado, admin };
 }
 
-function requisicao(acao, token = 'dir', extra = {}) {
-  const headers = { 'content-type': 'application/json' };
-  if (token) headers.authorization = `Bearer ${token}`;
+function requisicao(acao, codigo = 'DIR-1', extra = {}) {
   return new Request('https://supabase.test/functions/v1/exportacao-csv', {
-    method: 'POST', headers, body: JSON.stringify({ acao, ...extra })
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ acao, codigo_individual: codigo, ...extra })
   });
 }
 function lerCsv(texto) {
@@ -163,40 +108,44 @@ function lerCsv(texto) {
     agora: () => new Date('2026-11-28T13:00:00.000Z'),
     novoId: () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++contadorId).padStart(12, '0')}`
   });
-  const chamar = (acao, token, extra) => handler(requisicao(acao, token, extra));
+  const chamar = (acao, codigo, extra) => handler(requisicao(acao, codigo, extra));
 
   assert.equal((await handler(new Request('https://x', { method: 'OPTIONS' }))).status, 204);
   assert.equal((await handler(new Request('https://x', { method: 'GET' }))).status, 405);
-  assert.equal((await chamar('catalogo', null)).status, 401);
-  assert.equal((await chamar('catalogo', 'token-falso', { cargo: 'DIRETOR_OPERACOES_LOGISTICA' })).status, 401);
-  for (const token of ['naoConfirmado', 'banido', 'anonimo']) assert.equal((await chamar('gerar', token, { tabela: 'navios' })).status, 401, token);
-  for (const token of ['supervisor', 'conselho', 'inativo', 'semVinculo']) {
-    assert.equal((await chamar('gerar', token, { tabela: 'navios', cargo: 'DIRETOR_OPERACOES_LOGISTICA', codigo_individual: 'DIR' })).status, 403, token);
+  assert.equal((await chamar('catalogo', '')).status, 401);
+  assert.equal((await chamar('catalogo', 'x'.repeat(65))).status, 401);
+  for (const codigo of ['SUP', 'CONS', 'INATIVO', 'INEXISTENTE']) {
+    assert.equal((await chamar('gerar', codigo, { tabela: 'navios', cargo: 'DIRETOR_OPERACOES_LOGISTICA' })).status, 403, codigo);
   }
-  assert.equal(estado.arquivos.size, 0, 'perfis não autorizados não iniciam geração');
-  assert.equal((await chamar('catalogo', 'dir2')).status, 200, 'ambos os diretores ativos');
-  assert(estado.validacoes.includes('dir2'), 'JWT é conferido em Auth');
+  assert.equal(estado.arquivos.size, 0);
+  assert.equal(estado.paginas.length, 0, 'perfis não autorizados não iniciam leituras');
+  assert.equal((await chamar('catalogo', 'DIR-2')).status, 200, 'os dois cargos de diretor podem acessar');
+  assert(estado.validacoes.includes('DIR-2'), 'código é conferido no banco');
   const catalogo = await (await chamar('catalogo')).json();
-  assert.deepEqual(catalogo.tabelas.map(x => x.tabela), ['navios', 'bercos']);
-  assert.equal((await chamar('gerar', 'dir', { tabela: 'nexus_exportacao_diretores' })).status, 400);
-  assert.equal((await chamar('gerar', 'dir', { tabela: 'navios; DROP TABLE funcionarios' })).status, 400);
-  assert.equal((await chamar('baixar', 'dir', { id: '../outra-pasta' })).status, 400);
+  assert.deepEqual(catalogo.tabelas.map(x => x.tabela), ['navios', 'bercos', 'sem_chave']);
+  assert.equal((await chamar('gerar', 'DIR-1', { tabela: 'inexistente' })).status, 400);
+  assert.equal((await chamar('gerar', 'DIR-1', { tabela: 'navios; DROP TABLE funcionarios' })).status, 400);
+  assert.equal((await chamar('historico')).status, 400);
+  assert.equal((await chamar('baixar')).status, 400);
   assert.equal((await chamar('acao-desconhecida')).status, 400);
-  assert.equal((await handler(new Request('https://x', { method: 'POST', headers: { authorization: 'Bearer dir' }, body: '{' }))).status, 400);
+  assert.equal((await handler(new Request('https://x', { method: 'POST', body: '{' }))).status, 400);
+  assert.equal((await handler(new Request('https://x', { method: 'POST', body: 'x'.repeat(8193) }))).status, 413);
 
-  const resposta = await chamar('gerar', 'dir', { tabela: 'navios' });
-  assert.equal(resposta.status, 201);
-  const arquivo = (await resposta.json()).arquivo;
-  assert.equal(arquivo.registros, 1201);
-  assert(!('caminho' in arquivo) && !('auth_user_id' in arquivo));
+  const resposta = await chamar('gerar', 'DIR-1', { tabela: 'navios', funcionario_id: 'OUTRO' });
+  assert.equal(resposta.status, 200);
+  assert.match(resposta.headers.get('content-type'), /text\/csv/);
+  assert.match(resposta.headers.get('content-disposition'), /^attachment; filename="navios_.*\.csv"$/);
+  assert.match(resposta.headers.get('cache-control'), /no-store/);
+  assert.equal(resposta.headers.get('x-export-registros'), '1201');
   assert.deepEqual(estado.paginas.map(p => p.p_offset), [0, 500, 1000]);
   assert.deepEqual(estado.paginas.map(p => p.p_cursor), [null, ['500'], ['1000']], 'cursor segue a chave primária');
   assert.equal(estado.arquivos.size, 1);
-  assert.equal(estado.registros.length, 1);
-  const bytes = estado.arquivos.values().next().value;
+  const [[caminho, bytes]] = estado.arquivos.entries();
+  assert.match(caminho, /^f1\/.*\.csv$/, 'caminho usa o funcionário consultado, não dados enviados pelo cliente');
+  assert(!caminho.includes('DIR-1'), 'código não é usado no nome do objeto');
+  assert.deepEqual(new Uint8Array(await resposta.arrayBuffer()), bytes, 'o arquivo entregue é o salvo');
   assert.deepEqual(Array.from(bytes.slice(0, 3)), [0xef, 0xbb, 0xbf], 'BOM UTF-8');
-  const csv = new TextDecoder().decode(bytes);
-  const linhas = lerCsv(csv);
+  const linhas = lerCsv(new TextDecoder().decode(bytes));
   assert.equal(linhas.length, 1202);
   assert.deepEqual(linhas[0], ['id', 'nome', 'valor', 'observacao']);
   assert.deepEqual(linhas[1], ['1', 'São Paulo; "Atlântico"\nLinha 2', '12345678901234567890.12345', "'=SOMA(1;2)"]);
@@ -206,42 +155,36 @@ function lerCsv(texto) {
   assert.equal(linhas[3][3], "'@perigo");
   assert.equal(linhas[1201][1], 'Navio 1201');
 
-  const download = await chamar('baixar', 'dir', { id: arquivo.id });
-  assert.equal(download.status, 200);
-  assert.match(download.headers.get('content-type'), /text\/csv/);
-  assert.match(download.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(new Uint8Array(await download.arrayBuffer()), bytes);
-  assert.equal((await chamar('baixar', 'dir2', { id: arquivo.id })).status, 404, 'diretor não acessa arquivo de outra conta');
-  assert.equal((await chamar('excluir', 'dir2', { id: arquivo.id })).status, 404);
-  assert.equal((await (await chamar('historico', 'dir2')).json()).arquivos.length, 0);
-  assert.equal((await (await chamar('historico', 'dir')).json()).arquivos.length, 1);
-  assert.equal((await chamar('excluir', 'dir', { id: arquivo.id })).status, 200);
-  assert.equal(estado.arquivos.size, 0);
-  assert.equal(estado.registros.length, 0);
-  assert.equal((await chamar('baixar', 'dir', { id: arquivo.id })).status, 404);
-
-  const vazio = await chamar('gerar', 'dir', { tabela: 'bercos' });
-  assert.equal(vazio.status, 201);
-  assert.equal((await vazio.json()).arquivo.registros, 0);
+  estado.arquivos.clear(); estado.paginas = [];
+  const vazio = await chamar('gerar', 'DIR-2', { tabela: 'bercos' });
+  assert.equal(vazio.status, 200);
+  assert.equal(vazio.headers.get('x-export-registros'), '0');
   assert.deepEqual(lerCsv(new TextDecoder().decode(estado.arquivos.values().next().value)), [['id', 'nome']]);
-  estado.arquivos.clear(); estado.registros = [];
+  estado.arquivos.clear();
+  const semChave = await chamar('gerar', 'DIR-1', { tabela: 'sem_chave' });
+  assert.equal(semChave.status, 200);
+  assert.deepEqual(lerCsv(await semChave.text()), [['texto'], ['um'], ['dois']]);
+  estado.arquivos.clear();
 
-  estado.falhaPagina = 500;
-  assert.equal((await chamar('gerar', 'dir', { tabela: 'navios' })).status, 500);
+  estado.falhaFuncionario = true;
+  const falhaAuth = await chamar('catalogo');
+  assert.equal(falhaAuth.status, 500);
+  assert(!JSON.stringify(await falhaAuth.json()).includes('detalhe interno'));
+  estado.falhaFuncionario = false; estado.falhaCatalogo = true;
+  assert.equal((await chamar('catalogo')).status, 500);
+  estado.falhaCatalogo = false; estado.falhaPagina = 500;
+  assert.equal((await chamar('gerar', 'DIR-1', { tabela: 'navios' })).status, 500);
   assert.equal(estado.arquivos.size, 0, 'falha na segunda página nunca salva arquivo parcial');
   estado.falhaPagina = false; estado.falhaUpload = true;
-  const uploadFalho = await chamar('gerar', 'dir', { tabela: 'navios' });
+  const uploadFalho = await chamar('gerar', 'DIR-1', { tabela: 'navios' });
   assert.equal(uploadFalho.status, 503);
   assert(!JSON.stringify(await uploadFalho.json()).includes('falha privada'));
-  assert.equal(estado.registros.length, 0);
-  estado.falhaUpload = false; estado.falhaRegistro = true;
-  assert.equal((await chamar('gerar', 'dir', { tabela: 'bercos' })).status, 500);
-  assert.equal(estado.arquivos.size, 0, 'upload é removido se não for possível registrar');
-  estado.falhaRegistro = false;
+  assert.equal(estado.arquivos.size, 0, 'não entrega o CSV se não foi salvo');
+  estado.falhaUpload = false;
 
   const limite = modulo.criarHandler({ criarCliente: () => admin, env: n => ({ SUPABASE_URL: 'https://x', SUPABASE_SERVICE_ROLE_KEY: 'secret' })[n], limiteArquivo: 50 });
-  assert.equal((await limite(requisicao('gerar', 'dir', { tabela: 'navios' }))).status, 413);
+  assert.equal((await limite(requisicao('gerar', 'DIR-1', { tabela: 'navios' }))).status, 413);
   assert.equal(estado.arquivos.size, 0, 'limite não produz arquivo truncado');
   assert.equal(modulo.campoCsv('="planilha"'), '"\'=\"\"planilha\"\""');
-  console.log('✅ Edge CSV: JWT e RBAC, 1.201 linhas, escape, precisão, isolamento, Storage e falhas.');
+  console.log('✅ Edge CSV: sessão existente, cargos, 1.201 linhas, precisão, Storage e falhas.');
 })().catch(erro => { console.error(erro); process.exitCode = 1; });
