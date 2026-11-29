@@ -119,9 +119,12 @@ assertIncludes(['id="navioRotaSelect"'],
 assertIncludes(['Vinculação Bloqueada', 'DENTRO_DO_PORTO', 'Porto de Santos'],
   'Bug 1.5: vinculação de carga a contêiner de navio fora do porto é bloqueada', 'js/pages/cargas.js', srcCargas);
 
-// ─── 3.3: botões de ação legíveis (ícone ≥18px, alvo de toque grande, labels ocultos no mobile) ───
+// ─── 3.3: botões de ação legíveis (ícone ≥18px, alvo de toque ≥44 px, aria-label) ───
+// Revisão de UI/UX: a coluna de ações passou a usar a classe `nexus-acao-label`
+// (rótulo visível só a partir de 1536 px) e alvo de 44 px, para os botões não
+// estourarem a célula e passarem por cima da linha seguinte.
 assertIncludes([
-  'text-[18px]', 'min-w-[44px] min-h-[40px] justify-center', 'hidden sm:inline', 'aria-label',
+  'text-[18px]', 'min-w-[44px] min-h-[44px] justify-center', 'nexus-acao-label', 'aria-label',
 ], '3.3: botões da tabela de cargas com ícone maior + aria-label + alvo de toque', 'js/pages/cargas.js', srcCargas);
 
 // ─── 3.4: estivador responsável no cadastro ───

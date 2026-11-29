@@ -78,11 +78,11 @@
 .nxm-btn-primario{background:#4338ca;border-color:#4338ca;color:#fff}
 .nxm-btn[disabled]{opacity:.45;cursor:not-allowed}
 .nxm-contador{font:600 11px monospace;color:#64748b}
-#nxmBotao{position:fixed;right:1rem;bottom:1rem;z-index:35;display:none;align-items:center;gap:.4rem;padding:.55rem .8rem;border-radius:999px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font:700 12px/1 Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(15,23,42,.18);cursor:pointer}
+#nxmBotao{position:fixed;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px) + var(--nexus-panic-footer-h,0px));z-index:35;display:none;align-items:center;gap:.4rem;padding:.55rem .8rem;border-radius:999px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font:700 12px/1 Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(15,23,42,.18);cursor:pointer}
 #nxmBotao[hidden]{display:none}
 #nxmBotao:focus-visible{outline:3px solid #6366f1;outline-offset:2px}
 #nxmBotao .nxm-n{background:#4338ca;color:#fff;border-radius:999px;padding:.1rem .4rem;font-size:10px}
-#nxmPainel{position:fixed;right:1rem;bottom:4.25rem;z-index:36;width:min(380px,calc(100vw - 2rem));max-height:70vh;overflow:auto;border-radius:1rem;background:#fff;color:#0f172a;border:1px solid #e2e8f0;box-shadow:0 20px 40px -12px rgba(15,23,42,.35);padding:1rem;font-family:Inter,system-ui,sans-serif}
+#nxmPainel{position:fixed;right:1rem;bottom:calc(4.5rem + env(safe-area-inset-bottom,0px) + var(--nexus-panic-footer-h,0px));z-index:36;width:min(380px,calc(100vw - 2rem));max-height:min(70vh,calc(100dvh - 9rem));overflow:auto;border-radius:1rem;background:#fff;color:#0f172a;border:1px solid #e2e8f0;box-shadow:0 20px 40px -12px rgba(15,23,42,.35);padding:1rem;font-family:Inter,system-ui,sans-serif}
 #nxmPainel[hidden]{display:none}
 #nxmPainel h2{font-size:.95rem;margin:0 0 .35rem;font-weight:700}
 #nxmPainel h3{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#475569;margin:.9rem 0 .3rem}
@@ -101,6 +101,13 @@ html.dark .nxm-btn{background:#1e293b;color:#e2e8f0;border-color:#334155}
 html.dark #nxmPainel li{border-color:#1e293b}
 html.dark #nxmPainel .nxm-tag{background:#1e293b;color:#cbd5e1}
 html.dark #nxmBotao{background:#1e1b4b;color:#c7d2fe;border-color:#3730a3}
+/* Em telas estreitas o lançador vira um botão circular com o contador; o nome
+   continua no aria-label e no title, então nada se perde para tecnologias
+   assistivas e a doca cobre menos conteúdo do pátio. */
+@media (max-width: 479px){
+  #nxmBotao{right:.75rem;gap:.25rem;padding:.5rem .6rem}
+  #nxmBotao .nxm-rotulo{display:none}
+}
 `;
 
   function instalarEstilos() {
@@ -299,12 +306,12 @@ html.dark #nxmBotao{background:#1e1b4b;color:#c7d2fe;border-color:#3730a3}
     instalarEstilos();
     const botao = criar('button', {
       type: 'button', id: 'nxmBotao', 'aria-expanded': 'false', 'aria-controls': 'nxmPainel',
-      'aria-label': 'Agentes IA 0 — abrir painel', hidden: 'hidden'
+      'aria-label': 'Agentes IA 0 — abrir painel', title: 'Agentes IA — ferramentas para agentes neste navegador', hidden: 'hidden'
     }, [
       criar('span', { class: 'material-symbols-outlined fa-solid fa-robot', 'data-icon': 'smart_toy', 'aria-hidden': 'true', style: 'font-size:16px' }),
       // O espaço no fim do rótulo é intencional: o texto visível lido pelas ferramentas de auditoria
       // vira "Agentes IA 14" (mesmos termos do aria-label) em vez de "Agentes IA14".
-      criar('span', { text: 'Agentes IA ' }),
+      criar('span', { class: 'nxm-rotulo', text: 'Agentes IA ' }),
       criar('span', { class: 'nxm-n', id: 'nxmContador', text: '0' })
     ]);
     const chave = criar('input', { type: 'checkbox', role: 'switch', id: 'nxmAtivo' });

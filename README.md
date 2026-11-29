@@ -24,6 +24,16 @@ NexusPort é uma plataforma web para gestão operacional de fluxos de cargas, na
 
 ---
 
+## ♿ Acessibilidade e UI/UX
+
+- **Revisão guiada por skills:** `docs/revisao-ui-ux-skills.md` registra as skills de design/desenvolvimento aplicadas (pacote `coastdigitalgroup/coastai-skills`), o problema encontrado em cada tela e a correção correspondente.
+- **Shell do aplicativo:** no desktop a navegação lateral faz parte do layout (coluna recolhível, sem cobrir o conteúdo); no celular continua como gaveta com fundo escurecido, foco contido e `inert` quando fechada.
+- **Teclado e leitores de tela:** link "Pular para o conteúdo", `<nav>` e `aria-current="page"`, anel de foco de 3 px com contraste nos dois temas (e cor de sistema em alto contraste), diálogos com foco gerenciado, `Esc` e devolução do foco, tabelas com `scope="col"` e região de rolagem focável.
+- **Legibilidade:** textos secundários ajustados para 4,5:1 no tema claro e escuro, alvos de toque de 44 px nas ações de campo e coluna de ações das tabelas sem estouro de célula.
+- **Teste:** `npm run test:ui-ux` (folha de estilo, shell em jsdom no desktop/celular, marcação das telas e doca de agentes).
+
+---
+
 ## 🛠️ Tecnologias Utilizadas
 
 - **Frontend:** HTML5, Tailwind CSS, JavaScript (ES6 Modules)

@@ -1400,9 +1400,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (userItems.length === 0) {
+      // Estado vazio com ação (skill empty-state-system): o caso mais comum é
+      // um filtro restritivo demais, então a saída é limpar os filtros.
       cargasTableBody.innerHTML = `
         <tr>
-          <td colspan="8" class="p-4 text-center text-slate-600 italic">Nenhuma carga encontrada para os filtros aplicados.</td>
+          <td colspan="8" class="p-4">
+            <div class="nexus-empty-state" role="status">
+              <span class="nexus-empty-icon" aria-hidden="true">
+                <span class="material-symbols-outlined fa-solid fa-magnifying-glass-minus text-[24px]" data-icon="search_off"></span>
+              </span>
+              <strong class="font-display text-sm">Nenhuma carga encontrada</strong>
+              <p class="text-xs max-w-md leading-relaxed">Não há cargas ativas para os filtros aplicados. Ajuste o código, o navio, o contêiner, o tipo ou o período — ou limpe os filtros para ver todo o pátio.</p>
+              <button type="button" onclick="document.getElementById('limparFiltrosBtn') && document.getElementById('limparFiltrosBtn').click()" class="mt-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-nexus-500 hover:bg-nexus-900 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined fa-solid fa-filter-circle-xmark text-[16px]" data-icon="filter_alt_off" aria-hidden="true"></span>
+                <span>Limpar filtros</span>
+              </button>
+            </div>
+          </td>
         </tr>
       `;
       agendarMonitoramentoEtaCargas(naviosLocais);
@@ -1424,33 +1438,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (isEstivador) {
         if (c.status === 'AGENDAMENTO') {
-          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Aguardando recebimento físico no Porto de Santos: a carga ainda não pode ser movimentada" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="hidden sm:inline">Movimentar</span></button>`;
+          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Aguardando recebimento físico no Porto de Santos: a carga ainda não pode ser movimentada" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="nexus-acao-label">Movimentar</span></button>`;
         } else if (c.status === 'PRONTA_PARA_ENTREGA') {
-          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Carga pronta para entrega e alocada no contêiner: a movimentação para o pátio não é permitida" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="hidden sm:inline">Movimentar</span></button>`;
+          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Carga pronta para entrega e alocada no contêiner: a movimentação para o pátio não é permitida" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="nexus-acao-label">Movimentar</span></button>`;
         } else if (cargaEmTransito) {
           // Carga em trânsito não pode ser movimentada pelo sistema
-          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Carga em trânsito: a movimentação fica bloqueada até a entrega no porto de destino" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="hidden sm:inline">Movimentar</span></button>`;
+          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Carga em trânsito: a movimentação fica bloqueada até a entrega no porto de destino" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="nexus-acao-label">Movimentar</span></button>`;
         } else if (emergenciaAtiva) {
-          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Emergência ativa: operações do pátio bloqueadas temporariamente" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="hidden sm:inline">Movimentar</span></button>`;
+          actionButtonsHtml += `<button type="button" disabled aria-disabled="true" title="Emergência ativa: operações do pátio bloqueadas temporariamente" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 font-semibold flex items-center gap-1 cursor-not-allowed"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="nexus-acao-label">Movimentar</span></button>`;
         } else {
-          actionButtonsHtml += `<button type="button" title="Movimentar carga no pátio" aria-label="Movimentar carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'MOVIMENTAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="hidden sm:inline">Movimentar</span></button>`;
+          actionButtonsHtml += `<button type="button" title="Movimentar carga no pátio" aria-label="Movimentar carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'MOVIMENTAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-truck-ramp-box text-[18px]" data-icon="forklift" aria-hidden="true"></span><span class="nexus-acao-label">Movimentar</span></button>`;
         }
       }
 
       if (c.status === 'AGENDAMENTO' && isConferente) {
-        actionButtonsHtml += `<button type="button" title="Confirmar recebimento no porto" aria-label="Receber carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'RECEBER')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-download text-[18px]" data-icon="download" aria-hidden="true"></span><span class="hidden sm:inline">Receber</span></button>`;
+        actionButtonsHtml += `<button type="button" title="Confirmar recebimento no porto" aria-label="Receber carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'RECEBER')" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-download text-[18px]" data-icon="download" aria-hidden="true"></span><span class="nexus-acao-label">Receber</span></button>`;
       }
 
       if (c.status === 'RECEBIMENTO_INSPECAO' && (isInspetor || isConferente)) {
-        actionButtonsHtml += `<button type="button" title="Abrir inspeção e checklist formal da carga" aria-label="Inspecionar carga" onclick="window.location.href=${jsArg('inspecao.html?carga=' + encodeURIComponent(c.id || ''))}" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-nexus-500 hover:bg-nexus-900 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-clipboard-check text-[18px]" data-icon="fact_check" aria-hidden="true"></span><span class="hidden sm:inline">Checklist</span></button>`;
+        actionButtonsHtml += `<button type="button" title="Abrir inspeção e checklist formal da carga" aria-label="Inspecionar carga" onclick="window.location.href=${jsArg('inspecao.html?carga=' + encodeURIComponent(c.id || ''))}" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-nexus-500 hover:bg-nexus-900 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-clipboard-check text-[18px]" data-icon="fact_check" aria-hidden="true"></span><span class="nexus-acao-label">Checklist</span></button>`;
       }
 
       if (c.status === 'ARMAZENAGEM') {
         if (isArrumador && (!exigeEtapasPronta || requisitosProntaConcluidos(c))) {
-          actionButtonsHtml += `<button type="button" title="Marcar carga como pronta para entrega" aria-label="Marcar como pronta" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'PRONTA')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-certificate text-[18px]" data-icon="verified" aria-hidden="true"></span><span class="hidden sm:inline">Pronta</span></button>`;
+          actionButtonsHtml += `<button type="button" title="Marcar carga como pronta para entrega" aria-label="Marcar como pronta" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'PRONTA')" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-certificate text-[18px]" data-icon="verified" aria-hidden="true"></span><span class="nexus-acao-label">Pronta</span></button>`;
         }
         if (isSupervisor) {
-          actionButtonsHtml += `<button type="button" title="Vincular carga a um contêiner" aria-label="Vincular a contêiner" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'VINCULAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-link text-[18px]" data-icon="link" aria-hidden="true"></span><span class="hidden sm:inline">Vincular</span></button>`;
+          actionButtonsHtml += `<button type="button" title="Vincular carga a um contêiner" aria-label="Vincular a contêiner" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'VINCULAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-link text-[18px]" data-icon="link" aria-hidden="true"></span><span class="nexus-acao-label">Vincular</span></button>`;
         }
       }
 
@@ -1460,13 +1474,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const navioInfoHtml = c.navio
           ? `aguardando liberação do navio ${esc(c.navio)}`
           : 'sem navio vinculado — use "Vincular"';
-        actionButtonsHtml += `<span title="A saída ocorre automaticamente quando o navio vinculado for liberado (${navioInfoHtml})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-clock text-[16px]" data-icon="schedule" aria-hidden="true"></span><span class="hidden sm:inline">Aguarda navio</span></span>`;
+        actionButtonsHtml += `<span title="A saída ocorre automaticamente quando o navio vinculado for liberado (${navioInfoHtml})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-clock text-[16px]" data-icon="schedule" aria-hidden="true"></span><span class="nexus-acao-label">Aguarda navio</span></span>`;
       }
 
       // C10: Botão manual de "Entregar" REMOVIDO — a entrega ocorre automaticamente quando o navio chega ao destino
 
       if (['AGENDAMENTO', 'ARMAZENAGEM', 'PRONTA_PARA_ENTREGA'].includes(c.status) && isSupervisor) {
-        actionButtonsHtml += `<button type="button" title="Cancelar carga" aria-label="Cancelar carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'CANCELAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-ban text-[18px]" data-icon="block" aria-hidden="true"></span><span class="hidden sm:inline">Cancelar</span></button>`;
+        actionButtonsHtml += `<button type="button" title="Cancelar carga" aria-label="Cancelar carga" onclick="window.executarAcaoCarga(${jsArg(c.id)}, 'CANCELAR')" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold shadow-sm transition-all flex items-center gap-1"><span class="material-symbols-outlined fa-solid fa-ban text-[18px]" data-icon="block" aria-hidden="true"></span><span class="nexus-acao-label">Cancelar</span></button>`;
       }
 
       if (!actionButtonsHtml) {
@@ -1508,9 +1522,13 @@ document.addEventListener('DOMContentLoaded', () => {
               'bg-slate-100 text-slate-800'
             }">${esc(c.status)}</span>
           </td>
-          <td class="p-3 text-right">
-            <div class="flex items-center justify-end gap-1.5 flex-wrap min-w-[200px]">
-              <button type="button" title="Exibir etiqueta QR Code da carga" aria-label="Exibir QR Code" onclick="window.exibirEtiquetaQr({id: ${jsArg(c.id)}, tipo: ${jsArg(c.tipo)}, qrCode: ${jsArg(c.qrCode)}, natureza: ${jsArg(c.natureza)}})" class="px-2.5 py-1.5 min-w-[44px] min-h-[40px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center gap-1 transition-colors"><span class="material-symbols-outlined fa-solid fa-qrcode text-[18px]" data-icon="qr_code" aria-hidden="true"></span><span class="hidden sm:inline">QR Code</span></button>
+          <td class="p-3 text-right align-middle">
+            <!-- Coluna de ações compacta: os rótulos aparecem a partir de 1536 px
+                 (classe nexus-acao-label, ver css/nexus.source.css). Antes o
+                 min-w-[200px] + flex-wrap estourava a célula e os botões
+                 passavam por cima da linha seguinte. -->
+            <div class="flex items-center justify-end gap-1.5 flex-wrap">
+              <button type="button" title="Exibir etiqueta QR Code da carga" aria-label="Exibir QR Code" onclick="window.exibirEtiquetaQr({id: ${jsArg(c.id)}, tipo: ${jsArg(c.tipo)}, qrCode: ${jsArg(c.qrCode)}, natureza: ${jsArg(c.natureza)}})" class="px-2.5 py-1.5 min-w-[44px] min-h-[44px] justify-center rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center gap-1 transition-colors"><span class="material-symbols-outlined fa-solid fa-qrcode text-[18px]" data-icon="qr_code" aria-hidden="true"></span><span class="nexus-acao-label">QR Code</span></button>
               ${actionButtonsHtml}
             </div>
           </td>
