@@ -15,6 +15,7 @@ NexusPort é uma plataforma web para gestão operacional de fluxos de cargas, na
 - **Fluxo Core de Cargas & Pátio:** Agendamento, recebimento, checklist de avarias, armazenamento em baia, vinculação e trânsito.
 - **QR Code & Etiquetas:** Geração de QR Code com canvas em tempo real, download de etiqueta A4/PDF 10x10cm e scanner via câmera/simulação.
 - **Dashboards & Relatórios:** KPIs em tempo real, busca operacional com 5 filtros e emissão de relatório PDF A4 com logotipo.
+- **Exportação de dados:** diretores usam a sessão existente para gerar CSVs por tabela no servidor e salvá-los em um bucket privado.
 - **Gráficos por Camada de Visão (Chart.js):** Painéis gráficos recortados por cargo (Visão Própria, Visão Operacional e Visão Estratégica).
 - **Auditoria, Trail & Delegação:** Trilha imutável de decisões críticas com anexação de retificações e gestão de substituto ativo.
 - **Localização & Tempos:** Posicionamento GPS dos navios, classificação automática de status e cálculo de ETA.
@@ -235,6 +236,24 @@ O NexusPort disponibiliza ferramentas seguras para agentes de IA via padrão Web
 - **Cache:** bucket privado `relatorios-pdf`. O nome do arquivo é o SHA-256 do conteúdo, então dados iguais reaproveitam o PDF.
 - **Implantação:** `supabase db push` (migrações `20261009010000` e `20261009020000`) e `supabase functions deploy relatorio-pdf --no-verify-jwt`.
 - **Testes:** `npm run test:relatorio-pdf`.
+
+---
+
+## 📊 Exportação integral em CSV para diretores
+
+- **Tela:** `exportacoes.html` → menu **Exportar dados**, visível aos cargos `DIRETOR_OPERACOES_LOGISTICA` e `DIRETOR_PRESIDENTE_SUPERINTENDENTE`. Conselho, outros cargos e Espectador não veem o item. O diretor usa a sessão normal do sistema e escolhe a tabela a baixar; não há outro login, vínculo de conta ou mudança no fluxo existente.
+- **Dados:** cada CSV contém todas as colunas e os registros da tabela escolhida. O catálogo cobre as tabelas físicas do schema `public`, inclusive as criadas posteriormente, e não inclui os schemas internos `auth` e `storage`. Uma tabela vazia gera um arquivo apenas com cabeçalho. A função consulta e monta o CSV no servidor, em páginas por chave primária (ou por posição, para tabelas sem chave). Não há snapshot transacional; alterações durante a geração podem mudar o resultado.
+- **Formato:** UTF-8 com BOM e separador ponto e vírgula. Números são convertidos para texto no PostgreSQL, sem perda de precisão no JavaScript. Textos que parecem fórmulas de planilha recebem um apóstrofo de proteção; números negativos permanecem numéricos. Cada arquivo é limitado a 40 MiB. Uma exportação acima do limite falha com aviso, sem entregar ou salvar arquivo parcial. CPF, códigos de acesso e configurações sensíveis podem estar presentes: guarde os downloads com cuidado.
+- **Storage:** a Edge Function salva o CSV no bucket privado `exportacoes-csv` antes de iniciar o download. O bucket não possui acesso direto por `anon`/`authenticated` e não são geradas URLs públicas ou assinadas. Arquivos permanecem no Storage até um administrador removê-los; acompanhe a retenção e a cota do projeto. A service role é usada apenas no servidor.
+- **Autorização e limitação existente:** a tela usa a sessão operacional; a função consulta `funcionarios` pelo `codigo_individual` e aceita somente diretores ativos. **Isso não garante exclusividade real:** o cookie atual pode ser alterado e as políticas legadas permitem ler códigos e modificar cargos de funcionários. Alguém que obtenha um código de diretor ou altere um cargo poderá chamar a função diretamente, mesmo sem o item no menu. O bucket privado não elimina esse risco, pois a própria função retorna os dados. O login e as políticas existentes não foram alterados; antes de disponibilizar dados sensíveis, é preciso corrigir a autenticação e a RLS do sistema em uma alteração separada.
+
+### Implantação
+
+1. Aplique apenas `supabase/migrations/20261128000000_exportacoes_csv.sql` no projeto correto (por exemplo, pelo SQL Editor do Supabase). Se usar `supabase db push`, confira **todas** as migrações pendentes antes, pois o comando aplica todas elas, não apenas esta.
+2. Publique `supabase functions deploy exportacao-csv --no-verify-jwt`. A função valida o código individual e o cargo no banco, com as limitações descritas acima. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` ficam no servidor, nunca no navegador.
+3. Publique o site atualizado. O diretor acessa **Exportar dados** usando a sessão já existente. A geração exige conexão com o Supabase; não há fallback offline.
+
+**Testes locais:** `npm run test:exportacoes` cobre a migração PostgreSQL/PGlite, o handler e a página em jsdom.
 
 ---
 
