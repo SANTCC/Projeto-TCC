@@ -12,7 +12,6 @@ const PAGES = [
   'dashboard.html',
   'delegacao.html',
   'embarcacoes.html',
-  'exportacoes.html',
   'index.html',
   'inspecao.html',
   'manutencao.html',

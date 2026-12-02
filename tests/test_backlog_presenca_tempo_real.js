@@ -92,9 +92,9 @@ function paginaEvento(w,nome,persisted){const e=new w.Event(nome);Object.defineP
   assert.equal(texto(j.w),'—','Timeout de track também invalida a contagem');
   atual.untrack=()=>Promise.reject(new Error('já encerrado'));client.removeChannel=()=>Promise.reject(new Error('já removido'));
   j.w.NexusOnlinePresence.parar();await H.aguardar(0);
-  // Todas as páginas que usam o layout, inclusive exportações, participam da mesma contagem.
+  // Todas as dez páginas que usam o layout participam da mesma contagem.
   const paginas=fs.readdirSync(H.ROOT).filter(p=>p.endsWith('.html')&&/<script[^>]+src="js\/layout\.js"/.test(H.read(p)));
-  assert.ok(paginas.length>=11&&paginas.includes('exportacoes.html'));
+  assert.equal(paginas.length,10);
   const r=rede();let total=0;const docs=[];
   for(const pagina of paginas){
     const doc=await abrir(r,`NX-PAG-${total}`,pagina);docs.push(doc);
@@ -104,10 +104,10 @@ function paginaEvento(w,nome,persisted){const e=new w.Event(nome);Object.defineP
   }
   const saindo=docs.at(-1);saindo.w.NexusAuth.logout();
   assert.equal(saindo.w.NexusAuth.getSession(),null);assert.equal(texto(saindo.w),'—');
-  for(const d of docs.slice(0,-1))assert.equal(texto(d.w),String(paginas.length-1),'Logout real remove presença das outras páginas');
+  for(const d of docs.slice(0,-1))assert.equal(texto(d.w),'9','Logout real remove presença das outras páginas');
   const semRetorno=r.canais.length;saindo.w.dispatchEvent(new saindo.w.Event('focus'));saindo.w.dispatchEvent(new saindo.w.Event('online'));
   assert.equal(r.canais.length,semRetorno);
   assert.ok(saindo.erros.every(e=>e.includes('Not implemented: navigation')),'Somente limitação de navegação do jsdom é permitida no logout');
   assert.match(H.read('js/auth-guard.js'),/logout: function\s*\(\)\s*\{\s*if \(window\.NexusOnlinePresence\) window\.NexusOnlinePresence\.parar\(\)/,'Logout encerra presença antes de limpar sessão');
-  console.log(`✅ Tarefa 19: sync imediato, ${paginas.length} páginas, deduplicação, navegação, BFCache, rede/reconexão, recuperação periódica, callbacks obsoletos, falhas assíncronas e logout.`);
+  console.log('✅ Tarefa 19: sync imediato, dez páginas, deduplicação, navegação, BFCache, rede/reconexão, recuperação periódica, callbacks obsoletos, falhas assíncronas e logout.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>abertas.forEach(w=>{w.NexusOnlinePresence?.parar();w.close();}));
