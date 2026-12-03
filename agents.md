@@ -165,3 +165,16 @@ npm run audit:xss          # Análise estática + testes de regressão Anti-XSS
 4. **Mensagens de Feedback:** Utilize banners inline para notificações ao operador. Evite o uso de `alert()` ou `toast` desalinhados da identidade visual.
 5. **Idioma:** Todas as telas, comentários de código e mensagens ao usuário devem estar em **pt-BR**.
 6. **Integridade de Testes:** Garanta que todas as suítes de teste (`npm test`, `npm run audit:xss`, etc.) passem com 100% de sucesso.
+
+---
+
+## 9. Commits Git: Conventional Commits (Obrigatório)
+
+Todos os commits git **DEVEM** seguir a especificação [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Antes de commitar, **busque no seu sandbox a versão MAIS RECENTE da especificação** (ex.: `curl -sL https://www.conventionalcommits.org/`) e siga sempre a versão mais atual — nunca confie apenas em memória ou em regras antigas.
+
+Formato obrigatório: `<tipo>[escopo opcional][!]: <descrição>`, com corpo e rodapés opcionais.
+
+- **Tipos:** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert` (entre outros aceitos pela spec).
+- **Breaking change:** `!` antes dos `:` e/ou rodapé `BREAKING CHANGE: <descrição>` (sempre em maiúsculas).
+- **Escopo:** substantivo entre parênteses indicando a seção do código, ex.: `fix(scanner): corrige parsing de QR`.
+- **Exemplo:** `feat(relatorios): permite estender configurações de outros arquivos`
