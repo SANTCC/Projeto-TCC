@@ -78,6 +78,14 @@
       return;
     }
 
+    // Shell de desktop: o documento fica limitado à viewport para que apenas
+    // o <main> role. Sem altura definida no body, o wrapper flex crescia com o
+    // conteúdo e a sidebar (height:100%) ficava com a altura do próprio menu —
+    // em telas baixas o fim do menu era cortado e não havia como rolá-lo.
+    // A classe já vem no HTML das páginas internas (evita salto no 1º quadro);
+    // aqui ela é garantida para páginas antigas que ainda não a tragam.
+    if (document.body) document.body.classList.add('nexus-app-shell');
+
     // Identificação do Usuário
     const userName = session.nome || 'Operador Porto';
     const userRoleName = session.cargo_nome || session.cargo || 'Operador';

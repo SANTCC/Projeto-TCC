@@ -139,6 +139,19 @@ async function testarLayoutSidebarFixa() {
   check('barra lateral não rola junto com o conteúdo (overflow próprio)',
     Boolean(sidebar) && sidebar.className.includes('md:static'));
 
+  // Regressão "menu não scrollando": sem altura definida no body, o wrapper
+  // flex crescia com o conteúdo e a sidebar ficava com a altura do próprio
+  // menu (sem rolagem), cortando os últimos itens em telas baixas. O shell
+  // limita o documento à viewport no desktop, então o #sidebarScrollArea rola.
+  const cssFonte = read('css/nexus.source.css');
+  const cssCompilado = read('css/nexus.css');
+  const regraShell = /body\.nexus-app-shell\s*\{[^}]*height:\s*100dvh[^}]*overflow:\s*hidden/s;
+  check('página interna marca o body como shell do app',
+    window.document.body.classList.contains('nexus-app-shell'));
+  check('CSS de origem limita o shell à viewport no desktop',
+    regraShell.test(cssFonte) && /@media \(min-width: 768px\)[\s\S]*?body\.nexus-app-shell/.test(cssFonte));
+  check('CSS compilado traz o shell (nexus.css sincronizado)', regraShell.test(cssCompilado));
+
   check('helper global window.nexusEmergenciaAtiva existe', typeof window.nexusEmergenciaAtiva === 'function');
   check('helper reflete o estado desativado por padrão', window.nexusEmergenciaAtiva() === false);
   window.localStorage.setItem('nexus_emergency_active', 'true');
