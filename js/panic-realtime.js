@@ -166,12 +166,19 @@
         animation: nexusPanicSlideUp 0.35s ease-out, nexusPanicVibrate 1.8s linear 0.35s infinite !important;
       }
       html.nexus-panic-active body { padding-bottom: 58px; }
-      html.nexus-panic-active #appSidebar {
-        bottom: var(--nexus-panic-footer-h, 58px) !important;
-        height: calc(100vh - var(--nexus-panic-footer-h, 58px)) !important;
-        height: calc(100dvh - var(--nexus-panic-footer-h, 58px)) !important;
-        max-height: calc(100vh - var(--nexus-panic-footer-h, 58px)) !important;
-        max-height: calc(100dvh - var(--nexus-panic-footer-h, 58px)) !important;
+      /* No desktop a sidebar é uma coluna do shell (body.nexus-app-shell):
+         a altura vem do wrapper, que já encolhe com o padding do body. Forçar
+         aqui a altura da viewport deixaria o menu maior que o wrapper e o
+         overflow:hidden cortaria os últimos itens. A regra de altura fixa só
+         vale para a gaveta móvel/tablet (posição fixed). */
+      @media (max-width: 767px) {
+        html.nexus-panic-active #appSidebar {
+          bottom: var(--nexus-panic-footer-h, 58px) !important;
+          height: calc(100vh - var(--nexus-panic-footer-h, 58px)) !important;
+          height: calc(100dvh - var(--nexus-panic-footer-h, 58px)) !important;
+          max-height: calc(100vh - var(--nexus-panic-footer-h, 58px)) !important;
+          max-height: calc(100dvh - var(--nexus-panic-footer-h, 58px)) !important;
+        }
       }
       @media (min-width: 640px) {
         html.nexus-sidebar-open #nexusPanicFooter {

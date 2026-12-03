@@ -2468,6 +2468,19 @@ html.dark main button.text-slate-600 {
    * tela — o overlay escuro e o botão de fechar existem apenas no celular.
    * Sem transição de largura: a mudança é instantânea, evitando reflow animado.
    */
+  /* SHELL: o documento não rola; apenas o <main> rola. Sem altura definida no
+     body, o wrapper flex crescia com o conteúdo e a sidebar (height:100%)
+     ficava com a altura do próprio menu: em telas baixas o fim do menu era
+     cortado pelo overflow do wrapper e não havia rolagem para alcançá-lo.
+     Com o body limitado à viewport, a sidebar recebe a altura do wrapper e o
+     #sidebarScrollArea (overflow-y-auto) rola o menu. */
+  body.nexus-app-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
   #appSidebar {
     position: sticky !important;
     top: 0;
